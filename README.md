@@ -9,6 +9,7 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Importação do backup JSON da versão anterior.
 - Exportação JSON e CSV.
 - Biblioteca de currículos em PDF, pronta para abrir ou baixar no celular e disponível offline.
+- Perfil-base auditável e analisador local de aderência para comparar descrições de vagas, evidências e lacunas sem enviar o texto a terceiros.
 - Recuperação de senha por e-mail, incluindo criação da nova senha no celular.
 - Instalação como app quando servido por HTTPS.
 

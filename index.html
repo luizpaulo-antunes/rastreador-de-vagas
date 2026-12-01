@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <div class="app-shell">
@@ -31,6 +31,9 @@
         </span>
         <button class="icon-button" id="resumeBtn" type="button" aria-label="Abrir currículos" title="Currículos">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v5h5M10 12h5M10 16h5"/></svg>
+        </button>
+        <button class="icon-button" id="profileBtn" type="button" aria-label="Analisar aderência de uma vaga" title="Perfil e aderência">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 21a7 7 0 0 1 14 0M16 15l2 2 4-4"/></svg>
         </button>
         <button class="icon-button" id="accountBtn" type="button" aria-label="Conta e sincronização" title="Conta e sincronização">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0"/></svg>
@@ -122,6 +125,9 @@
       </button>
       <button class="nav-item" id="resumeNavBtn" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v5h5M10 12h5M10 16h5"/></svg><span>Currículos</span>
+      </button>
+      <button class="nav-item" id="profileNavBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 21a7 7 0 0 1 14 0M16 15l2 2 4-4"/></svg><span>Aderência</span>
       </button>
     </nav>
   </div>
@@ -228,6 +234,51 @@
     </div>
   </dialog>
 
+  <dialog id="profileDialog" class="sheet-dialog profile-dialog">
+    <div class="dialog-header">
+      <button class="icon-button" id="closeProfileDialog" type="button" aria-label="Fechar perfil e análise">×</button>
+      <div><p class="eyebrow">PERFIL-BASE</p><h2>Aderência à vaga</h2></div><span></span>
+    </div>
+    <div class="dialog-body profile-dialog-body">
+      <section class="profile-identity" aria-labelledby="profileName">
+        <span class="profile-avatar" aria-hidden="true">LP</span>
+        <div><h3 id="profileName"></h3><p id="profileHeadline"></p></div>
+      </section>
+      <div class="profile-facts" id="profileFacts"></div>
+
+      <form id="fitAnalysisForm" class="analysis-form">
+        <div class="section-heading compact-heading">
+          <div><p class="eyebrow">ANÁLISE LOCAL</p><h2>Compare com uma vaga</h2></div>
+          <span class="privacy-badge">Não envia dados</span>
+        </div>
+        <label>Cargo ou título da vaga<input id="analysisJobTitle" type="text" placeholder="Ex.: Senior QA Automation Engineer" autocomplete="off"></label>
+        <label>Descrição completa da vaga<textarea id="analysisJobDescription" rows="10" required placeholder="Cole aqui responsabilidades e requisitos da vaga…"></textarea></label>
+        <button class="primary-button full" type="submit">Analisar aderência</button>
+        <p class="analysis-note">A pontuação é orientativa e baseada somente nas evidências do perfil abaixo.</p>
+      </form>
+
+      <section id="analysisResult" class="analysis-result" aria-live="polite" hidden>
+        <div class="analysis-score-card" id="analysisScoreCard">
+          <div class="analysis-score" id="analysisScore" aria-label="Aderência calculada"></div>
+          <div><p class="eyebrow">RESULTADO</p><h3 id="analysisTitle"></h3><p id="analysisSummary"></p></div>
+        </div>
+        <div class="analysis-columns">
+          <section class="analysis-list-card"><h3>Atende</h3><div id="analysisMatches"></div></section>
+          <section class="analysis-list-card"><h3>Parcial / recente</h3><div id="analysisPartials"></div></section>
+          <section class="analysis-list-card"><h3>Lacunas reais</h3><div id="analysisGaps"></div></section>
+        </div>
+        <button class="secondary-button full" id="useAnalysisBtn" type="button">Usar resultado em uma nova vaga</button>
+      </section>
+
+      <details class="profile-details" open>
+        <summary>Ver o perfil-base usado na análise</summary>
+        <div class="profile-summary"><h3>Resumo profissional</h3><p id="profileSummary"></p><small id="profileUpdatedAt"></small></div>
+        <div id="profileSkillGroups" class="profile-skill-groups"></div>
+        <div class="profile-experience"><h3>Experiência consolidada</h3><div id="profileExperience"></div></div>
+      </details>
+    </div>
+  </dialog>
+
   <dialog id="accountDialog" class="sheet-dialog account-dialog">
     <div class="dialog-header">
       <button class="icon-button" id="closeAccountDialog" type="button" aria-label="Fechar">×</button>
@@ -307,6 +358,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

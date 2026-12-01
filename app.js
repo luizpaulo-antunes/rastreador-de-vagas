@@ -1,5 +1,8 @@
+import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=6';
+
 const STORAGE_KEY = 'minhasVagas.records.v2';
 const OUTBOX_KEY = 'minhasVagas.outbox.v2';
+const ANALYSIS_DRAFT_KEY = 'minhasVagas.analysisDraft.v1';
 
 const OPTIONS = {
   status: ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Confirmação recebida', 'Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final', 'Oferta recebida', 'Contratada', 'Rejeitada', 'Sem resposta', 'Retirada', 'Descartada'],
@@ -20,6 +23,7 @@ const $$ = selector => [...document.querySelectorAll(selector)];
 const jobDialog = $('#jobDialog');
 const accountDialog = $('#accountDialog');
 const resumeDialog = $('#resumeDialog');
+const profileDialog = $('#profileDialog');
 const jobForm = $('#jobForm');
 const cloudConfig = window.JOB_TRACKER_CONFIG || {};
 const cloudEnabled = Boolean(cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey && !cloudConfig.supabaseUrl.includes('COLE_'));
@@ -39,6 +43,7 @@ let authMode = 'signin';
 let accountView = 'auth';
 let cloudState = cloudEnabled ? 'loading' : 'disabled';
 let syncInFlight = false;
+let lastAnalysis = null;
 
 function loadJson(key, fallback) {
   try {
@@ -278,6 +283,63 @@ function showToast(message) {
 
 function openResumeLibrary() {
   if (!resumeDialog.open) resumeDialog.showModal();
+}
+
+function renderBaseProfile() {
+  $('#profileName').textContent = BASE_PROFILE.name;
+  $('#profileHeadline').textContent = BASE_PROFILE.headline;
+  $('#profileSummary').textContent = BASE_PROFILE.summary;
+  $('#profileUpdatedAt').textContent = `Base atualizada em ${BASE_PROFILE.updatedAt}`;
+  $('#profileFacts').innerHTML = BASE_PROFILE.facts.map(item => `<div class="profile-fact"><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(item.value)}</strong></div>`).join('');
+  $('#profileSkillGroups').innerHTML = visibleSkillsByGroup().map(group => `<section class="profile-skill-group"><h3>${escapeHtml(group.name)}</h3><div class="profile-skill-list">${group.skills.map(skill => `<span class="profile-skill" title="${escapeHtml(skill.evidence)}">${escapeHtml(skill.label)} · ${escapeHtml(skill.years || '')}</span>`).join('')}</div></section>`).join('');
+  $('#profileExperience').innerHTML = BASE_PROFILE.experience.map(item => `<article class="profile-role"><div class="profile-role-head"><strong>${escapeHtml(item.company)}</strong><time>${escapeHtml(item.period)}</time></div><h4>${escapeHtml(item.role)}</h4><p>${escapeHtml(item.summary)}</p></article>`).join('');
+}
+
+function openProfileAnalyzer() {
+  const draft = loadJson(ANALYSIS_DRAFT_KEY, {});
+  if (!$('#analysisJobTitle').value) $('#analysisJobTitle').value = draft.title || '';
+  if (!$('#analysisJobDescription').value) $('#analysisJobDescription').value = draft.description || '';
+  if (!profileDialog.open) profileDialog.showModal();
+  setTimeout(() => (draft.description ? $('#analysisJobDescription') : $('#analysisJobTitle')).focus(), 80);
+}
+
+function analysisItems(items, emptyMessage) {
+  if (!items.length) return `<p class="empty-inline">${escapeHtml(emptyMessage)}</p>`;
+  return items.map(item => `<article class="analysis-item"><strong>${escapeHtml(item.label)}<span>${escapeHtml(item.years || item.levelLabel)}</span></strong><p>${escapeHtml(item.evidence)}</p></article>`).join('');
+}
+
+function runFitAnalysis(event) {
+  event.preventDefault();
+  const title = $('#analysisJobTitle').value.trim();
+  const description = $('#analysisJobDescription').value.trim();
+  const result = analyzeJobDescription(`${title}\n${description}`);
+  lastAnalysis = {...result, title, description};
+  localStorage.setItem(ANALYSIS_DRAFT_KEY, JSON.stringify({title, description}));
+
+  $('#analysisResult').hidden = false;
+  $('#analysisScore').style.setProperty('--score', `${result.score}%`);
+  $('#analysisScore').dataset.score = `${result.score}%`;
+  $('#analysisScore').setAttribute('aria-label', `Aderência calculada: ${result.score}%`);
+  $('#analysisTitle').textContent = result.recommendation.title;
+  $('#analysisSummary').textContent = `${result.recommendation.text} ${result.detectedCount} requisitos foram identificados no texto.`;
+  const scoreCard = $('#analysisScoreCard');
+  scoreCard.classList.remove('success', 'accent', 'warning', 'danger', 'neutral');
+  scoreCard.classList.add(result.recommendation.tone);
+  $('#analysisMatches').innerHTML = analysisItems(result.matches, 'Nenhuma evidência forte foi detectada.');
+  $('#analysisPartials').innerHTML = analysisItems(result.partials, 'Nenhuma experiência parcial ou recente detectada.');
+  $('#analysisGaps').innerHTML = analysisItems(result.gaps, 'Nenhuma lacuna explícita foi detectada no texto.');
+  $('#analysisResult').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+}
+
+function useAnalysisInNewJob() {
+  if (!lastAnalysis) return;
+  profileDialog.close();
+  openJobForm();
+  $('#role').value = lastAnalysis.title;
+  $('#fit').value = String(lastAnalysis.score);
+  const strengths = lastAnalysis.matches.map(item => item.label).slice(0, 6).join(', ') || 'não identificados';
+  const gaps = lastAnalysis.gaps.map(item => item.label).slice(0, 6).join(', ') || 'nenhuma lacuna explícita';
+  $('#notes').value = `Análise local de aderência: ${lastAnalysis.score}%. Pontos fortes: ${strengths}. Lacunas: ${gaps}.`;
 }
 
 function download(name, content, type) {
@@ -571,6 +633,14 @@ function setupEvents() {
   $('#resumeBtn').addEventListener('click', openResumeLibrary);
   $('#resumeNavBtn').addEventListener('click', openResumeLibrary);
   $('#closeResumeDialog').addEventListener('click', () => resumeDialog.close());
+  $('#profileBtn').addEventListener('click', openProfileAnalyzer);
+  $('#profileNavBtn').addEventListener('click', openProfileAnalyzer);
+  $('#closeProfileDialog').addEventListener('click', () => profileDialog.close());
+  $('#fitAnalysisForm').addEventListener('submit', runFitAnalysis);
+  $('#useAnalysisBtn').addEventListener('click', useAnalysisInNewJob);
+  for (const id of ['analysisJobTitle', 'analysisJobDescription']) $(`#${id}`).addEventListener('input', () => {
+    localStorage.setItem(ANALYSIS_DRAFT_KEY, JSON.stringify({title: $('#analysisJobTitle').value, description: $('#analysisJobDescription').value}));
+  });
   $('#accountBtn').addEventListener('click', () => accountDialog.showModal());
   $('#closeAccountDialog').addEventListener('click', () => accountDialog.close());
   $('#filterBtn').addEventListener('click', () => {
@@ -621,8 +691,10 @@ function setupEvents() {
 async function init() {
   setupSelects();
   setupEvents();
+  renderBaseProfile();
   render();
   if (location.hash === '#curriculos') openResumeLibrary();
+  if (location.hash === '#aderencia') openProfileAnalyzer();
   $('#offlineBanner').hidden = navigator.onLine;
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     try { await navigator.serviceWorker.register('./sw.js'); } catch { /* PWA still works online */ }
