@@ -36,6 +36,7 @@ let outbox = loadJson(OUTBOX_KEY, []);
 let supabase = null;
 let session = null;
 let authMode = 'signin';
+let accountView = 'auth';
 let syncInFlight = false;
 
 function loadJson(key, fallback) {
@@ -343,14 +344,24 @@ async function initCloud() {
   try {
     const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     supabase = createClient(cloudConfig.supabaseUrl, cloudConfig.supabaseAnonKey, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
-    const {data} = await supabase.auth.getSession();
-    session = data.session;
-    supabase.auth.onAuthStateChange((_event, nextSession) => {
+    supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
+      if (event === 'PASSWORD_RECOVERY') {
+        accountView = 'update-password';
+        window.setTimeout(() => {
+          renderAccountState();
+          if (!accountDialog.open) accountDialog.showModal();
+          $('#newPassword').focus();
+        }, 0);
+      } else if (event === 'SIGNED_OUT') {
+        accountView = 'auth';
+      }
       renderAccountState();
       if (session) void syncFromCloud();
       else setSyncState('', 'Local');
     });
+    const {data} = await supabase.auth.getSession();
+    session = data.session;
     renderAccountState();
     if (session) await syncFromCloud();
   } catch {
@@ -360,9 +371,11 @@ async function initCloud() {
 
 function renderAccountState() {
   $('#setupState').hidden = cloudEnabled;
-  $('#authForm').hidden = !cloudEnabled || Boolean(session);
-  $('#signedInState').hidden = !session;
-  if (session) {
+  $('#authForm').hidden = !cloudEnabled || Boolean(session) || accountView !== 'auth';
+  $('#passwordResetRequestForm').hidden = !cloudEnabled || Boolean(session) || accountView !== 'reset-request';
+  $('#passwordUpdateForm').hidden = !cloudEnabled || accountView !== 'update-password';
+  $('#signedInState').hidden = !session || accountView === 'update-password';
+  if (session && accountView !== 'update-password') {
     $('#signedInEmail').textContent = session.user.email || 'Conta conectada';
     setSyncState('online', 'Sincronizado');
   }
@@ -392,8 +405,80 @@ async function submitAuth(event) {
 function translateAuthError(message) {
   if (/invalid login/i.test(message)) return 'E-mail ou senha incorretos.';
   if (/already registered/i.test(message)) return 'Este e-mail já possui uma conta.';
+  if (/rate limit/i.test(message)) return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.';
+  if (/email/i.test(message)) return 'Verifique o endereço de e-mail informado.';
   if (/password/i.test(message)) return 'Use uma senha com pelo menos 6 caracteres.';
   return 'Não foi possível concluir. Verifique os dados e tente novamente.';
+}
+
+function showPasswordResetRequest() {
+  accountView = 'reset-request';
+  $('#passwordResetEmail').value = $('#authEmail').value.trim();
+  $('#passwordResetError').hidden = true;
+  $('#passwordResetSuccess').hidden = true;
+  renderAccountState();
+  $('#passwordResetEmail').focus();
+}
+
+function showSignIn() {
+  accountView = 'auth';
+  $('#authError').hidden = true;
+  renderAccountState();
+  $('#authEmail').focus();
+}
+
+async function requestPasswordReset(event) {
+  event.preventDefault();
+  if (!supabase) return;
+  const email = $('#passwordResetEmail').value.trim();
+  const button = $('#passwordResetSubmit');
+  const errorBox = $('#passwordResetError');
+  const successBox = $('#passwordResetSuccess');
+  button.disabled = true;
+  button.textContent = 'Enviando…';
+  errorBox.hidden = true;
+  successBox.hidden = true;
+  const redirectTo = `${location.origin}${location.pathname}`;
+  const {error} = await supabase.auth.resetPasswordForEmail(email, {redirectTo});
+  button.disabled = false;
+  button.textContent = 'Reenviar link de recuperação';
+  if (error) {
+    errorBox.textContent = translateAuthError(error.message);
+    errorBox.hidden = false;
+    return;
+  }
+  successBox.textContent = 'Link enviado. Abra seu e-mail neste celular e toque no link para criar uma nova senha.';
+  successBox.hidden = false;
+}
+
+async function updatePassword(event) {
+  event.preventDefault();
+  if (!supabase) return;
+  const password = $('#newPassword').value;
+  const confirmation = $('#confirmNewPassword').value;
+  const button = $('#passwordUpdateSubmit');
+  const errorBox = $('#passwordUpdateError');
+  errorBox.hidden = true;
+  if (password !== confirmation) {
+    errorBox.textContent = 'As senhas não são iguais.';
+    errorBox.hidden = false;
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Salvando…';
+  const {error} = await supabase.auth.updateUser({password});
+  button.disabled = false;
+  button.textContent = 'Salvar nova senha';
+  if (error) {
+    errorBox.textContent = translateAuthError(error.message);
+    errorBox.hidden = false;
+    return;
+  }
+  accountView = 'auth';
+  $('#passwordUpdateForm').reset();
+  history.replaceState({}, document.title, location.pathname);
+  renderAccountState();
+  showToast('Senha atualizada. Sua conta está conectada.');
 }
 
 async function syncFromCloud() {
@@ -453,6 +538,7 @@ function toggleAuthMode() {
   $('#authDescription').textContent = authMode === 'signin' ? 'Use a mesma conta em todos os aparelhos.' : 'Sua conta mantém cada vaga privada.';
   $('#authSubmit').textContent = authMode === 'signin' ? 'Entrar' : 'Criar conta';
   $('#toggleAuthMode').textContent = authMode === 'signin' ? 'Criar uma conta' : 'Já tenho uma conta';
+  $('#forgotPasswordBtn').hidden = authMode !== 'signin';
   $('#authPassword').autocomplete = authMode === 'signin' ? 'current-password' : 'new-password';
   $('#authError').hidden = true;
 }
@@ -489,7 +575,11 @@ function setupEvents() {
   $('#deleteJobBtn').addEventListener('click', () => deleteRecord($('#id').value));
   $('#authForm').addEventListener('submit', submitAuth);
   $('#toggleAuthMode').addEventListener('click', toggleAuthMode);
-  $('#signOutBtn').addEventListener('click', async () => { await supabase?.auth.signOut(); showToast('Você saiu da conta'); });
+  $('#forgotPasswordBtn').addEventListener('click', showPasswordResetRequest);
+  $('#passwordResetRequestForm').addEventListener('submit', requestPasswordReset);
+  $('#backToSignInBtn').addEventListener('click', showSignIn);
+  $('#passwordUpdateForm').addEventListener('submit', updatePassword);
+  $('#signOutBtn').addEventListener('click', async () => { accountView = 'auth'; await supabase?.auth.signOut(); showToast('Você saiu da conta'); });
   $('#syncNowBtn').addEventListener('click', async () => { await syncFromCloud(); showToast('Sincronização concluída'); });
   $('#backupBtn').addEventListener('click', exportBackup);
   $('#csvBtn').addEventListener('click', exportCsv);

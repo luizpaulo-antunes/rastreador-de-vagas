@@ -1,4 +1,4 @@
-const CACHE_NAME = 'minhas-vagas-v3';
+const CACHE_NAME = 'minhas-vagas-v4';
 const APP_SHELL = [
   './',
   './index.html',
