@@ -1,0 +1,511 @@
+const STORAGE_KEY = 'minhasVagas.records.v2';
+const OUTBOX_KEY = 'minhasVagas.outbox.v2';
+
+const OPTIONS = {
+  status: ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Confirmação recebida', 'Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final', 'Oferta recebida', 'Contratada', 'Rejeitada', 'Sem resposta', 'Retirada', 'Descartada'],
+  source: ['LinkedIn', 'Site da empresa', 'Indicação', 'Recruiter/Headhunter', 'Indeed', 'Glassdoor', 'Gupy', 'Vagas.com', 'Comunidade/Grupo', 'Outro'],
+  response: ['Não se aplica', 'Aguardando', 'Resposta positiva', 'Resposta negativa', 'Sem resposta'],
+  priority: ['Alta', 'Média', 'Baixa'],
+  resumeUsed: ['Não enviado', 'EN geral', 'EN personalizado', 'PT geral', 'PT personalizado'],
+  contract: ['Não informado', 'CLT', 'PJ', 'Contractor', 'Freelance', 'Temporário'],
+  currency: ['Não informado', 'USD', 'BRL', 'EUR', 'GBP', 'CAD']
+};
+
+// O código publicado começa vazio para não expor candidaturas ou contatos.
+// Os dados existentes entram pelo backup JSON ou pela migração automática local.
+const INITIAL_RECORDS = [];
+
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+const jobDialog = $('#jobDialog');
+const accountDialog = $('#accountDialog');
+const jobForm = $('#jobForm');
+const cloudConfig = window.JOB_TRACKER_CONFIG || {};
+const cloudEnabled = Boolean(cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey && !cloudConfig.supabaseUrl.includes('COLE_'));
+
+let records = loadJson(STORAGE_KEY, null);
+if (!Array.isArray(records)) {
+  const legacyRecords = loadJson('pipelineVagasLuizV1', null);
+  records = Array.isArray(legacyRecords)
+    ? legacyRecords.map(record => ({...record, id: isUuid(record.id) ? record.id : uid(), updatedAt: record.updatedAt || new Date().toISOString()}))
+    : structuredClone(INITIAL_RECORDS);
+  saveLocalRecords();
+}
+let outbox = loadJson(OUTBOX_KEY, []);
+let supabase = null;
+let session = null;
+let authMode = 'signin';
+let syncInFlight = false;
+
+function loadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function saveLocalRecords() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch { showToast('Não foi possível salvar neste aparelho.'); }
+}
+
+function saveOutbox() {
+  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox)); } catch { /* cache unavailable */ }
+}
+
+function uid() {
+  return globalThis.crypto?.randomUUID?.() || `00000000-0000-4000-8000-${Date.now().toString().padStart(12, '0').slice(-12)}`;
+}
+
+function localToday() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function addDays(value, days) {
+  if (!value) return '';
+  const date = new Date(`${value}T12:00:00`);
+  date.setDate(date.getDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function dayDiff(from, to = localToday()) {
+  if (!from) return null;
+  return Math.floor((new Date(`${to}T12:00:00`) - new Date(`${from}T12:00:00`)) / 86400000);
+}
+
+function formatDate(value, compact = false) {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat('pt-BR', compact ? {day: '2-digit', month: 'short'} : {}).format(new Date(`${value}T12:00:00`));
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
+}
+
+function isTerminal(record) {
+  return ['Contratada', 'Rejeitada', 'Retirada', 'Descartada'].includes(record.status);
+}
+
+function statusTone(status) {
+  if (['Oferta recebida', 'Contratada'].includes(status)) return 'success';
+  if (status?.startsWith('Entrevista') || ['Desafio técnico', 'Triagem'].includes(status)) return 'purple';
+  if (['Rejeitada', 'Sem resposta', 'Retirada', 'Descartada'].includes(status)) return 'danger';
+  if (['Aplicada', 'Confirmação recebida'].includes(status)) return 'accent';
+  return 'warning';
+}
+
+function priorityClass(priority) {
+  return priority === 'Alta' ? 'high' : priority === 'Média' ? 'medium' : '';
+}
+
+function populateSelect(id, values, blankLabel) {
+  const select = $(`#${id}`);
+  const current = select.value;
+  select.innerHTML = `${blankLabel ? `<option value="">${blankLabel}</option>` : ''}${values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('')}`;
+  if ([...select.options].some(option => option.value === current)) select.value = current;
+}
+
+function setupSelects() {
+  populateSelect('statusFilter', OPTIONS.status, 'Todos');
+  populateSelect('sourceFilter', OPTIONS.source, 'Todas');
+  populateSelect('responseFilter', OPTIONS.response, 'Todas');
+  populateSelect('priorityFilter', OPTIONS.priority, 'Todas');
+  for (const key of ['status', 'source', 'response', 'priority', 'resumeUsed', 'contract', 'currency']) populateSelect(key, OPTIONS[key]);
+}
+
+function filteredRecords() {
+  const query = $('#searchFilter').value.trim().toLocaleLowerCase('pt-BR');
+  const filters = {
+    status: $('#statusFilter').value,
+    source: $('#sourceFilter').value,
+    response: $('#responseFilter').value,
+    priority: $('#priorityFilter').value
+  };
+  const rank = {Alta: 0, Média: 1, Baixa: 2};
+  return records.filter(record => {
+    const haystack = [record.company, record.role, record.contact, record.contactEmail, record.sourceDetail, record.notes].join(' ').toLocaleLowerCase('pt-BR');
+    return (!query || haystack.includes(query)) && Object.entries(filters).every(([key, value]) => !value || record[key] === value);
+  }).sort((a, b) => {
+    const aLate = a.followupDate && a.response === 'Aguardando' && dayDiff(a.followupDate) > 0 ? 0 : 1;
+    const bLate = b.followupDate && b.response === 'Aguardando' && dayDiff(b.followupDate) > 0 ? 0 : 1;
+    return aLate - bLate || (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9) || (b.dateFound || '').localeCompare(a.dateFound || '');
+  });
+}
+
+function renderMetrics() {
+  const applied = records.filter(record => record.dateApplied);
+  const replies = applied.filter(record => ['Resposta positiva', 'Resposta negativa'].includes(record.response));
+  const interviews = records.filter(record => ['Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final'].includes(record.status));
+  const followups = records.filter(record => record.followupDate && record.response === 'Aguardando' && !isTerminal(record));
+  $('#metricApplied').textContent = applied.length;
+  $('#metricResponse').textContent = applied.length ? `${Math.round(replies.length / applied.length * 100)}%` : '0%';
+  $('#metricInterview').textContent = interviews.length;
+  $('#metricFollowups').textContent = followups.length;
+}
+
+function renderJobs() {
+  const list = filteredRecords();
+  $('#resultCount').textContent = `${list.length} ${list.length === 1 ? 'vaga' : 'vagas'}`;
+  $('#emptyState').hidden = list.length > 0;
+  $('#jobList').innerHTML = list.map(record => {
+    const fit = Math.max(0, Math.min(100, Number(record.fit) || 0));
+    const overdue = record.followupDate && record.response === 'Aguardando' && dayDiff(record.followupDate) > 0;
+    const next = record.nextAction || (record.followupDate ? `Follow-up em ${formatDate(record.followupDate)}` : 'Defina a próxima ação');
+    return `<article class="job-card">
+      <button class="job-card-button" type="button" data-edit-id="${escapeHtml(record.id)}" aria-label="Editar ${escapeHtml(record.company)}, ${escapeHtml(record.role)}">
+        <div class="job-top">
+          <div><h3 class="job-company">${escapeHtml(record.company)}</h3><p class="job-role">${escapeHtml(record.role)}</p></div>
+          ${fit ? `<span class="fit-ring" style="--fit:${fit}%" data-fit="${fit}%" aria-label="Aderência ${fit}%"></span>` : `<span class="priority-marker ${priorityClass(record.priority)}" aria-label="Prioridade ${escapeHtml(record.priority)}"></span>`}
+        </div>
+        <div class="job-meta">
+          <span class="chip ${statusTone(record.status)}">${escapeHtml(record.status)}</span>
+          <span class="chip">${escapeHtml(record.source)}</span>
+          ${overdue ? '<span class="chip danger">Follow-up atrasado</span>' : ''}
+        </div>
+        <div class="job-next"><span>Próximo</span><strong>${escapeHtml(next)}</strong></div>
+      </button>
+    </article>`;
+  }).join('');
+}
+
+function renderFollowups() {
+  const list = records.filter(record => record.followupDate && record.response === 'Aguardando' && !isTerminal(record))
+    .sort((a, b) => a.followupDate.localeCompare(b.followupDate)).slice(0, 7);
+  $('#followupList').innerHTML = list.length ? list.map(record => {
+    const overdue = dayDiff(record.followupDate) > 0;
+    return `<div class="followup-item"><div><strong>${escapeHtml(record.company)}</strong><span>${escapeHtml(record.role)}</span></div><div class="followup-date ${overdue ? 'overdue' : ''}">${overdue ? 'Atrasado · ' : ''}${formatDate(record.followupDate, true)}</div></div>`;
+  }).join('') : '<p class="empty-inline">Nenhum follow-up pendente. Você está em dia.</p>';
+}
+
+function renderSourceStats() {
+  const applied = records.filter(record => record.dateApplied);
+  const groups = new Map();
+  for (const record of applied) {
+    const stat = groups.get(record.source) || {applications: 0, replies: 0};
+    stat.applications += 1;
+    if (['Resposta positiva', 'Resposta negativa'].includes(record.response)) stat.replies += 1;
+    groups.set(record.source, stat);
+  }
+  const list = [...groups.entries()].sort((a, b) => b[1].applications - a[1].applications);
+  $('#sourceStats').innerHTML = list.length ? list.map(([source, stat]) => `<div class="source-item"><div><strong>${escapeHtml(source)}</strong><span>${stat.applications} ${stat.applications === 1 ? 'candidatura' : 'candidaturas'}</span></div><strong>${Math.round(stat.replies / stat.applications * 100)}%</strong></div>`).join('') : '<p class="empty-inline">Os resultados aparecerão depois das primeiras candidaturas.</p>';
+}
+
+function updateFilterCount() {
+  const count = ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter'].filter(id => $(`#${id}`).value).length;
+  $('#filterCount').hidden = count === 0;
+  $('#filterCount').textContent = count;
+}
+
+function render() {
+  renderMetrics();
+  renderJobs();
+  renderFollowups();
+  renderSourceStats();
+  updateFilterCount();
+}
+
+function openJobForm(record = null) {
+  jobForm.reset();
+  const defaults = {
+    id: '', company: '', role: '', jobLink: '', dateFound: localToday(), priority: 'Média', source: 'LinkedIn', sourceDetail: '', contact: '', contactEmail: '',
+    dateApplied: '', status: 'Vaga salva', response: 'Não se aplica', responseDate: '', lastInteraction: '', followupDate: '', fit: '', resumeUsed: 'Não enviado',
+    nextAction: '', arrangement: '', contract: 'Não informado', salary: '', currency: 'Não informado', notes: ''
+  };
+  const data = {...defaults, ...(record || {})};
+  for (const [key, value] of Object.entries(data)) {
+    const field = jobForm.elements.namedItem(key);
+    if (field) field.value = value ?? '';
+  }
+  $('#jobDialogTitle').textContent = record ? 'Editar vaga' : 'Nova vaga';
+  $('#deleteJobBtn').hidden = !record;
+  jobDialog.showModal();
+  setTimeout(() => $('#company').focus(), 80);
+}
+
+function recordFromForm() {
+  const record = Object.fromEntries(new FormData(jobForm).entries());
+  record.id = record.id || uid();
+  record.fit = record.fit === '' ? '' : String(Math.max(0, Math.min(100, Number(record.fit))));
+  record.updatedAt = new Date().toISOString();
+  const appliedStatuses = OPTIONS.status.slice(OPTIONS.status.indexOf('Aplicada'), OPTIONS.status.indexOf('Rejeitada') + 1);
+  if (!record.dateApplied && appliedStatuses.includes(record.status)) record.dateApplied = localToday();
+  if (record.dateApplied && record.response === 'Não se aplica') record.response = 'Aguardando';
+  if (record.dateApplied && !record.lastInteraction) record.lastInteraction = record.dateApplied;
+  if (record.dateApplied && record.response === 'Aguardando' && !record.followupDate) record.followupDate = addDays(record.dateApplied, 7);
+  if (['Resposta positiva', 'Resposta negativa'].includes(record.response) && !record.responseDate) record.responseDate = localToday();
+  return record;
+}
+
+function queueMutation(mutation) {
+  outbox = outbox.filter(item => item.id !== mutation.id);
+  outbox.push(mutation);
+  saveOutbox();
+  void flushOutbox();
+}
+
+function saveRecord(record) {
+  const index = records.findIndex(item => item.id === record.id);
+  if (index >= 0) records[index] = record; else records.push(record);
+  saveLocalRecords();
+  queueMutation({op: 'upsert', id: record.id, record});
+  render();
+  showToast(index >= 0 ? 'Vaga atualizada' : 'Vaga adicionada');
+}
+
+function deleteRecord(id) {
+  const record = records.find(item => item.id === id);
+  if (!record || !confirm(`Excluir ${record.company} — ${record.role}?`)) return;
+  records = records.filter(item => item.id !== id);
+  saveLocalRecords();
+  queueMutation({op: 'delete', id});
+  jobDialog.close();
+  render();
+  showToast('Vaga excluída');
+}
+
+function showToast(message) {
+  const toast = $('#toast');
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+
+function download(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], {type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+
+function exportBackup() {
+  download(`backup-vagas-${localToday()}.json`, JSON.stringify({version: 2, exportedAt: new Date().toISOString(), records}, null, 2), 'application/json;charset=utf-8');
+}
+
+function exportCsv() {
+  const columns = [['company','Empresa'],['role','Vaga'],['jobLink','Link'],['source','Origem'],['sourceDetail','Detalhe da origem'],['contact','Contato'],['contactEmail','E-mail'],['dateFound','Data encontrada'],['dateApplied','Data candidatura'],['status','Status'],['response','Resposta'],['responseDate','Data resposta'],['lastInteraction','Última interação'],['followupDate','Próximo follow-up'],['priority','Prioridade'],['fit','Aderência (%)'],['arrangement','Modalidade/Fuso'],['contract','Contrato'],['salary','Salário'],['currency','Moeda'],['resumeUsed','Currículo'],['nextAction','Próxima ação'],['notes','Observações']];
+  const cell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
+  const lines = [columns.map(([, label]) => cell(label)).join(';'), ...records.map(record => columns.map(([key]) => cell(record[key])).join(';'))];
+  download(`candidaturas-${localToday()}.csv`, `\ufeff${lines.join('\r\n')}`, 'text/csv;charset=utf-8');
+}
+
+async function importBackup(file) {
+  try {
+    const parsed = JSON.parse(await file.text());
+    const incoming = Array.isArray(parsed) ? parsed : parsed.records;
+    if (!Array.isArray(incoming)) throw new Error('Formato inválido');
+    const replace = confirm('OK: substituir os dados atuais.\nCancelar: adicionar o backup aos dados atuais.');
+    const normalized = incoming.map(item => ({...item, id: isUuid(item.id) ? item.id : uid(), updatedAt: item.updatedAt || new Date().toISOString()}));
+    if (replace) records = normalized;
+    else {
+      const byId = new Map(records.map(item => [item.id, item]));
+      for (const item of normalized) byId.set(item.id, item);
+      records = [...byId.values()];
+    }
+    saveLocalRecords();
+    outbox = records.map(record => ({op: 'upsert', id: record.id, record}));
+    saveOutbox();
+    render();
+    await flushOutbox();
+    showToast(`${normalized.length} vagas importadas`);
+  } catch {
+    alert('Este arquivo não é um backup válido do rastreador.');
+  } finally { $('#importFile').value = ''; }
+}
+
+function isUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || '');
+}
+
+function setSyncState(state, label) {
+  const pill = $('#syncPill');
+  pill.classList.remove('online', 'syncing', 'error');
+  if (state) pill.classList.add(state);
+  $('#syncPillText').textContent = label;
+  const detail = !navigator.onLine ? 'Offline · alterações protegidas neste aparelho' : session ? (state === 'syncing' ? 'Sincronizando alterações…' : 'Sincronizado com a nuvem') : 'Dados disponíveis neste aparelho';
+  $('#syncLabel').textContent = detail;
+}
+
+async function initCloud() {
+  renderAccountState();
+  if (!cloudEnabled) return;
+  try {
+    const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    supabase = createClient(cloudConfig.supabaseUrl, cloudConfig.supabaseAnonKey, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
+    const {data} = await supabase.auth.getSession();
+    session = data.session;
+    supabase.auth.onAuthStateChange((_event, nextSession) => {
+      session = nextSession;
+      renderAccountState();
+      if (session) void syncFromCloud();
+      else setSyncState('', 'Local');
+    });
+    renderAccountState();
+    if (session) await syncFromCloud();
+  } catch {
+    setSyncState('error', 'Nuvem indisponível');
+  }
+}
+
+function renderAccountState() {
+  $('#setupState').hidden = cloudEnabled;
+  $('#authForm').hidden = !cloudEnabled || Boolean(session);
+  $('#signedInState').hidden = !session;
+  if (session) {
+    $('#signedInEmail').textContent = session.user.email || 'Conta conectada';
+    setSyncState('online', 'Sincronizado');
+  }
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  if (!supabase) return;
+  const button = $('#authSubmit');
+  const errorBox = $('#authError');
+  button.disabled = true;
+  button.textContent = authMode === 'signin' ? 'Entrando…' : 'Criando conta…';
+  errorBox.hidden = true;
+  const credentials = {email: $('#authEmail').value.trim(), password: $('#authPassword').value};
+  const result = authMode === 'signin' ? await supabase.auth.signInWithPassword(credentials) : await supabase.auth.signUp(credentials);
+  button.disabled = false;
+  button.textContent = authMode === 'signin' ? 'Entrar' : 'Criar conta';
+  if (result.error) {
+    errorBox.textContent = translateAuthError(result.error.message);
+    errorBox.hidden = false;
+    return;
+  }
+  if (authMode === 'signup' && !result.data.session) showToast('Confira seu e-mail para confirmar a conta.');
+  else { showToast('Conta conectada'); accountDialog.close(); }
+}
+
+function translateAuthError(message) {
+  if (/invalid login/i.test(message)) return 'E-mail ou senha incorretos.';
+  if (/already registered/i.test(message)) return 'Este e-mail já possui uma conta.';
+  if (/password/i.test(message)) return 'Use uma senha com pelo menos 6 caracteres.';
+  return 'Não foi possível concluir. Verifique os dados e tente novamente.';
+}
+
+async function syncFromCloud() {
+  if (!supabase || !session || !navigator.onLine || syncInFlight) return;
+  syncInFlight = true;
+  setSyncState('syncing', 'Sincronizando');
+  try {
+    await flushOutbox(true);
+    const {data, error} = await supabase.from('job_applications').select('id,payload,updated_at');
+    if (error) throw error;
+    const merged = new Map(records.map(record => [record.id, record]));
+    for (const row of data || []) {
+      const cloudRecord = {...row.payload, id: row.id, updatedAt: row.updated_at};
+      const local = merged.get(row.id);
+      if (!local || new Date(cloudRecord.updatedAt) > new Date(local.updatedAt || 0)) merged.set(row.id, cloudRecord);
+    }
+    records = [...merged.values()];
+    saveLocalRecords();
+    const cloudIds = new Set((data || []).map(row => row.id));
+    const missing = records.filter(record => !cloudIds.has(record.id));
+    if (missing.length) {
+      outbox.push(...missing.map(record => ({op: 'upsert', id: record.id, record})));
+      saveOutbox();
+      await flushOutbox(true);
+    }
+    render();
+    setSyncState('online', 'Sincronizado');
+  } catch {
+    setSyncState('error', 'Pendente');
+  } finally { syncInFlight = false; }
+}
+
+async function flushOutbox(force = false) {
+  if (!supabase || !session || !navigator.onLine || (!force && syncInFlight) || !outbox.length) return;
+  if (!force) setSyncState('syncing', 'Sincronizando');
+  const pending = [...outbox];
+  for (const mutation of pending) {
+    let error;
+    if (mutation.op === 'delete') ({error} = await supabase.from('job_applications').delete().eq('id', mutation.id));
+    else {
+      const record = mutation.record;
+      ({error} = await supabase.from('job_applications').upsert({id: record.id, user_id: session.user.id, payload: record, updated_at: record.updatedAt || new Date().toISOString()}));
+    }
+    if (error) {
+      setSyncState('error', 'Pendente');
+      return;
+    }
+    outbox = outbox.filter(item => !(item.id === mutation.id && item.op === mutation.op));
+    saveOutbox();
+  }
+  setSyncState('online', 'Sincronizado');
+}
+
+function toggleAuthMode() {
+  authMode = authMode === 'signin' ? 'signup' : 'signin';
+  $('#authTitle').textContent = authMode === 'signin' ? 'Entrar' : 'Criar conta';
+  $('#authDescription').textContent = authMode === 'signin' ? 'Use a mesma conta em todos os aparelhos.' : 'Sua conta mantém cada vaga privada.';
+  $('#authSubmit').textContent = authMode === 'signin' ? 'Entrar' : 'Criar conta';
+  $('#toggleAuthMode').textContent = authMode === 'signin' ? 'Criar uma conta' : 'Já tenho uma conta';
+  $('#authPassword').autocomplete = authMode === 'signin' ? 'current-password' : 'new-password';
+  $('#authError').hidden = true;
+}
+
+function setupEvents() {
+  for (const id of ['newDesktopBtn', 'newMobileBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
+  $('#closeJobDialog').addEventListener('click', () => jobDialog.close());
+  $('#accountBtn').addEventListener('click', () => accountDialog.showModal());
+  $('#closeAccountDialog').addEventListener('click', () => accountDialog.close());
+  $('#filterBtn').addEventListener('click', () => {
+    const panel = $('#filterPanel');
+    panel.hidden = !panel.hidden;
+    $('#filterBtn').setAttribute('aria-expanded', String(!panel.hidden));
+  });
+  $('#clearFilters').addEventListener('click', () => {
+    for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).value = '';
+    render();
+  });
+  $('#searchFilter').addEventListener('input', renderJobs);
+  for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).addEventListener('change', render);
+  $('#jobList').addEventListener('click', event => {
+    const button = event.target.closest('[data-edit-id]');
+    if (button) openJobForm(records.find(record => record.id === button.dataset.editId));
+  });
+  jobForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!jobForm.reportValidity()) return;
+    saveRecord(recordFromForm());
+    jobDialog.close();
+  });
+  $('#deleteJobBtn').addEventListener('click', () => deleteRecord($('#id').value));
+  $('#authForm').addEventListener('submit', submitAuth);
+  $('#toggleAuthMode').addEventListener('click', toggleAuthMode);
+  $('#signOutBtn').addEventListener('click', async () => { await supabase?.auth.signOut(); showToast('Você saiu da conta'); });
+  $('#syncNowBtn').addEventListener('click', async () => { await syncFromCloud(); showToast('Sincronização concluída'); });
+  $('#backupBtn').addEventListener('click', exportBackup);
+  $('#csvBtn').addEventListener('click', exportCsv);
+  $('#importBtn').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('change', event => event.target.files[0] && importBackup(event.target.files[0]));
+  $$('.nav-item').forEach(button => button.addEventListener('click', () => {
+    $$('.nav-item').forEach(item => { item.classList.toggle('active', item === button); item.removeAttribute('aria-current'); });
+    button.setAttribute('aria-current', 'page');
+    const target = button.dataset.view === 'pipeline' ? $('.main-column') : button.dataset.view === 'followups' ? $('.side-card:first-child') : $('.side-card:last-child');
+    target.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+  }));
+  window.addEventListener('offline', () => { $('#offlineBanner').hidden = false; setSyncState('error', 'Offline'); });
+  window.addEventListener('online', () => { $('#offlineBanner').hidden = true; void syncFromCloud(); });
+}
+
+async function init() {
+  setupSelects();
+  setupEvents();
+  render();
+  $('#offlineBanner').hidden = navigator.onLine;
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    try { await navigator.serviceWorker.register('./sw.js'); } catch { /* PWA still works online */ }
+  }
+  await initCloud();
+}
+
+void init();

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#3157d5">
+  <meta name="description" content="Rastreador privado de candidaturas, respostas e follow-ups.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Minhas Vagas">
+  <title>Minhas Vagas</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">LV</span>
+        <div>
+          <h1>Minhas Vagas</h1>
+          <p id="syncLabel">Dados disponíveis neste aparelho</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="sync-pill" id="syncPill" role="status" aria-live="polite">
+          <span class="sync-dot" aria-hidden="true"></span><span id="syncPillText">Local</span>
+        </span>
+        <button class="icon-button" id="accountBtn" type="button" aria-label="Conta e sincronização" title="Conta e sincronização">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="mainContent">
+      <section class="hero" aria-labelledby="heroTitle">
+        <div>
+          <p class="eyebrow">SEU PIPELINE</p>
+          <h2 id="heroTitle">Transforme candidaturas em conversas.</h2>
+          <p class="hero-copy">Acompanhe cada vaga, responda no momento certo e descubra os canais que mais funcionam.</p>
+        </div>
+        <button class="primary-button desktop-create" id="newDesktopBtn" type="button">
+          <span aria-hidden="true">＋</span> Nova vaga
+        </button>
+      </section>
+
+      <section class="metrics" aria-label="Resumo das candidaturas">
+        <article class="metric metric-primary">
+          <span>Candidaturas</span><strong id="metricApplied">0</strong><small>enviadas</small>
+        </article>
+        <article class="metric"><span>Resposta</span><strong id="metricResponse">0%</strong><small>dos envios</small></article>
+        <article class="metric"><span>Entrevistas</span><strong id="metricInterview">0</strong><small>ativas</small></article>
+        <article class="metric"><span>Follow-ups</span><strong id="metricFollowups">0</strong><small>pendentes</small></article>
+      </section>
+
+      <section class="workspace">
+        <div class="main-column">
+          <div class="section-heading">
+            <div><p class="eyebrow">CANDIDATURAS</p><h2>Pipeline</h2></div>
+            <span class="count" id="resultCount">0 vagas</span>
+          </div>
+
+          <div class="search-row">
+            <label class="search-field">
+              <span class="sr-only">Buscar vagas</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input id="searchFilter" type="search" placeholder="Empresa, vaga ou contato" autocomplete="off">
+            </label>
+            <button class="filter-button" id="filterBtn" type="button" aria-expanded="false" aria-controls="filterPanel">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+              Filtros <span class="filter-count" id="filterCount" hidden>0</span>
+            </button>
+          </div>
+
+          <div class="filter-panel" id="filterPanel" hidden>
+            <label>Status<select id="statusFilter"><option value="">Todos</option></select></label>
+            <label>Origem<select id="sourceFilter"><option value="">Todas</option></select></label>
+            <label>Resposta<select id="responseFilter"><option value="">Todas</option></select></label>
+            <label>Prioridade<select id="priorityFilter"><option value="">Todas</option></select></label>
+            <button class="text-button" id="clearFilters" type="button">Limpar filtros</button>
+          </div>
+
+          <div class="job-list" id="jobList" aria-live="polite"></div>
+          <div class="empty-state" id="emptyState" hidden>
+            <div class="empty-icon" aria-hidden="true">⌕</div>
+            <h3>Nenhuma vaga encontrada</h3>
+            <p>Ajuste os filtros ou adicione uma nova oportunidade.</p>
+            <button class="primary-button" id="emptyNewBtn" type="button">Nova vaga</button>
+          </div>
+        </div>
+
+        <aside class="side-column" aria-label="Acompanhamento">
+          <section class="side-card">
+            <div class="side-heading"><div><p class="eyebrow">AGENDA</p><h2>Próximos follow-ups</h2></div></div>
+            <div id="followupList" class="followup-list"></div>
+          </section>
+          <section class="side-card">
+            <div class="side-heading"><div><p class="eyebrow">ORIGENS</p><h2>Onde você avança</h2></div></div>
+            <div id="sourceStats" class="source-list"></div>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <button class="fab" id="newMobileBtn" type="button" aria-label="Adicionar nova vaga"><span aria-hidden="true">＋</span></button>
+
+    <nav class="bottom-nav" aria-label="Navegação principal">
+      <button class="nav-item active" type="button" data-view="pipeline" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg><span>Pipeline</span>
+      </button>
+      <button class="nav-item" type="button" data-view="followups">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v3M18 3v3M4 8h16v12H4zM8 12h3M8 16h7"/></svg><span>Follow-ups</span>
+      </button>
+      <button class="nav-item" type="button" data-view="insights">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-7"/></svg><span>Resultados</span>
+      </button>
+    </nav>
+  </div>
+
+  <dialog id="jobDialog" class="sheet-dialog">
+    <form id="jobForm" method="dialog">
+      <header class="dialog-header">
+        <button class="icon-button" id="closeJobDialog" type="button" aria-label="Fechar formulário">×</button>
+        <div><p class="eyebrow">OPORTUNIDADE</p><h2 id="jobDialogTitle">Nova vaga</h2></div>
+        <button class="text-button strong" type="submit">Salvar</button>
+      </header>
+      <div class="dialog-body">
+        <input type="hidden" name="id" id="id">
+        <fieldset>
+          <legend>Vaga</legend>
+          <div class="form-grid">
+            <label class="span-2">Empresa *<input id="company" name="company" required autocomplete="organization"></label>
+            <label class="span-2">Cargo *<input id="role" name="role" required></label>
+            <label class="span-2">Link da vaga<input id="jobLink" name="jobLink" type="url" inputmode="url"></label>
+            <label>Data encontrada<input id="dateFound" name="dateFound" type="date"></label>
+            <label>Prioridade<select id="priority" name="priority"></select></label>
+            <label>Origem<select id="source" name="source"></select></label>
+            <label class="span-2">Detalhe da origem<input id="sourceDetail" name="sourceDetail" placeholder="Ex.: publicação da recrutadora"></label>
+            <label>Contato<input id="contact" name="contact" autocomplete="name"></label>
+            <label>E-mail<input id="contactEmail" name="contactEmail" type="email" inputmode="email" autocomplete="email"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Processo</legend>
+          <div class="form-grid">
+            <label>Status<select id="status" name="status"></select></label>
+            <label>Resposta<select id="response" name="response"></select></label>
+            <label>Data da candidatura<input id="dateApplied" name="dateApplied" type="date"></label>
+            <label>Data da resposta<input id="responseDate" name="responseDate" type="date"></label>
+            <label>Última interação<input id="lastInteraction" name="lastInteraction" type="date"></label>
+            <label>Próximo follow-up<input id="followupDate" name="followupDate" type="date"></label>
+            <label>Aderência (%)<input id="fit" name="fit" type="number" min="0" max="100" inputmode="numeric"></label>
+            <label>Currículo usado<select id="resumeUsed" name="resumeUsed"></select></label>
+            <label class="span-2">Próxima ação<input id="nextAction" name="nextAction"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Detalhes</legend>
+          <div class="form-grid">
+            <label class="span-2">Modalidade / fuso<input id="arrangement" name="arrangement"></label>
+            <label>Contrato<select id="contract" name="contract"></select></label>
+            <label>Moeda<select id="currency" name="currency"></select></label>
+            <label class="span-2">Remuneração<input id="salary" name="salary"></label>
+            <label class="span-2">Observações<textarea id="notes" name="notes" rows="5"></textarea></label>
+          </div>
+        </fieldset>
+        <button class="danger-button" id="deleteJobBtn" type="button" hidden>Excluir esta vaga</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="accountDialog" class="sheet-dialog account-dialog">
+    <div class="dialog-header">
+      <button class="icon-button" id="closeAccountDialog" type="button" aria-label="Fechar">×</button>
+      <div><p class="eyebrow">CONTA</p><h2>Sincronização</h2></div><span></span>
+    </div>
+    <div class="dialog-body">
+      <section id="setupState" class="account-section">
+        <div class="state-icon" aria-hidden="true">☁</div>
+        <h3>Leve suas vagas para qualquer aparelho</h3>
+        <p>O app já funciona offline. Para sincronizar com celular e computador, conecte um projeto gratuito do Supabase.</p>
+        <details>
+          <summary>Como ativar a nuvem</summary>
+          <ol>
+            <li>Crie um projeto no Supabase.</li>
+            <li>Execute o arquivo <strong>schema.sql</strong> no SQL Editor.</li>
+            <li>Preencha <strong>config.js</strong> com a URL e a chave pública.</li>
+            <li>Publique esta pasta no GitHub Pages.</li>
+          </ol>
+        </details>
+      </section>
+      <form id="authForm" class="account-section" hidden>
+        <h3 id="authTitle">Entrar</h3>
+        <p id="authDescription">Use a mesma conta em todos os aparelhos.</p>
+        <label>E-mail<input id="authEmail" type="email" required autocomplete="email" inputmode="email"></label>
+        <label>Senha<input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
+        <p class="form-error" id="authError" role="alert" hidden></p>
+        <button class="primary-button full" id="authSubmit" type="submit">Entrar</button>
+        <button class="text-button full" id="toggleAuthMode" type="button">Criar uma conta</button>
+      </form>
+      <section id="signedInState" class="account-section" hidden>
+        <div class="state-icon success" aria-hidden="true">✓</div>
+        <h3>Nuvem conectada</h3>
+        <p id="signedInEmail"></p>
+        <button class="secondary-button full" id="syncNowBtn" type="button">Sincronizar agora</button>
+        <button class="text-button full danger-text" id="signOutBtn" type="button">Sair da conta</button>
+      </section>
+      <hr>
+      <section class="account-section compact">
+        <h3>Seus dados</h3>
+        <div class="button-stack">
+          <button class="secondary-button full" id="backupBtn" type="button">Exportar backup JSON</button>
+          <button class="secondary-button full" id="csvBtn" type="button">Exportar planilha CSV</button>
+          <button class="secondary-button full" id="importBtn" type="button">Importar backup antigo</button>
+          <input id="importFile" type="file" accept="application/json,.json" hidden>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
+  <div class="offline-banner" id="offlineBanner" hidden>Sem internet. Suas alterações serão sincronizadas quando a conexão voltar.</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
