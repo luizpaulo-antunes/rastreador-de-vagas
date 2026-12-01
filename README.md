@@ -10,22 +10,18 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Exportação JSON e CSV.
 - Instalação como app quando servido por HTTPS.
 
-## Ativar sincronização (uma vez)
+## Sincronização configurada
 
-1. Crie uma conta/projeto gratuito em https://supabase.com.
-2. Abra **SQL Editor**, cole o conteúdo de `schema.sql` e execute.
-3. Em **Project Settings → API**, copie `Project URL` e a chave pública `anon`/`publishable`.
-4. Cole os dois valores em `config.js`. Nunca use a chave `service_role`.
-5. Em **Authentication → URL Configuration**, informe a URL publicada do app.
+- Aplicativo: https://luizpaulo-antunes.github.io/rastreador-de-vagas/
+- Repositório: https://github.com/luizpaulo-antunes/rastreador-de-vagas
+- Projeto Supabase: `rastreador-de-vagas`
+- O banco, as políticas RLS, a chave publicável e os redirecionamentos de autenticação já estão configurados.
 
 As políticas RLS do `schema.sql` garantem que cada usuário só veja as próprias vagas.
 
-## Publicar no GitHub Pages
+## Publicação
 
-1. Crie um repositório público sem dados pessoais e envie os arquivos desta pasta. GitHub Pages em repositório privado depende do seu plano.
-2. No GitHub, abra **Settings → Pages**.
-3. Em **Build and deployment**, escolha `Deploy from a branch`, branch `main`, pasta `/root`.
-4. Abra a URL gerada no celular.
+O GitHub Pages publica automaticamente a branch `main`. Após novos commits, aguarde alguns minutos e recarregue o aplicativo.
 
 ## Instalar no celular
 
