@@ -8,7 +8,16 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Cache offline neste aparelho.
 - Importação do backup JSON da versão anterior.
 - Exportação JSON e CSV.
+- Biblioteca de currículos em PDF, pronta para abrir ou baixar no celular e disponível offline.
 - Instalação como app quando servido por HTTPS.
+
+## Currículos disponíveis
+
+- PT-BR geral — Senior QA Automation Engineer.
+- EN geral — Senior QA Automation Engineer.
+- EN personalizado — BairesDev / Playwright QA Automation Engineer.
+
+Os PDFs ficam em `resumes/` e são armazenados pelo service worker para acesso offline após a instalação/primeiro carregamento da versão atualizada.
 
 ## Sincronização configurada
 

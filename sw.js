@@ -1,5 +1,18 @@
-const CACHE_NAME = 'minhas-vagas-v2';
-const APP_SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE_NAME = 'minhas-vagas-v3';
+const APP_SHELL = [
+  './',
+  './index.html',
+  './styles.css',
+  './app.js',
+  './config.js',
+  './manifest.webmanifest',
+  './icons/icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './resumes/Luiz_Paulo_Antunes_CV_PTBR.pdf',
+  './resumes/Luiz_Paulo_Antunes_Resume_EN.pdf',
+  './resumes/Luiz_Paulo_Antunes_Resume_EN_BairesDev_Playwright.pdf'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

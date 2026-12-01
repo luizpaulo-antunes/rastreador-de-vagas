@@ -29,6 +29,9 @@
         <span class="sync-pill" id="syncPill" role="status" aria-live="polite">
           <span class="sync-dot" aria-hidden="true"></span><span id="syncPillText">Local</span>
         </span>
+        <button class="icon-button" id="resumeBtn" type="button" aria-label="Abrir currículos" title="Currículos">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v5h5M10 12h5M10 16h5"/></svg>
+        </button>
         <button class="icon-button" id="accountBtn" type="button" aria-label="Conta e sincronização" title="Conta e sincronização">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0"/></svg>
         </button>
@@ -117,6 +120,9 @@
       <button class="nav-item" type="button" data-view="insights">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-7"/></svg><span>Resultados</span>
       </button>
+      <button class="nav-item" id="resumeNavBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v5h5M10 12h5M10 16h5"/></svg><span>Currículos</span>
+      </button>
     </nav>
   </div>
 
@@ -170,6 +176,56 @@
         <button class="danger-button" id="deleteJobBtn" type="button" hidden>Excluir esta vaga</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="resumeDialog" class="sheet-dialog resume-dialog">
+    <div class="dialog-header">
+      <button class="icon-button" id="closeResumeDialog" type="button" aria-label="Fechar currículos">×</button>
+      <div><p class="eyebrow">DOCUMENTOS</p><h2>Currículos</h2></div><span></span>
+    </div>
+    <div class="dialog-body">
+      <section class="resume-intro">
+        <div class="resume-intro-icon" aria-hidden="true">PDF</div>
+        <div>
+          <h3>Prontos para enviar</h3>
+          <p>Abra ou baixe a versão certa mesmo quando estiver usando o celular.</p>
+        </div>
+      </section>
+
+      <div class="resume-list">
+        <a class="resume-card resume-featured" href="resumes/Luiz_Paulo_Antunes_Resume_EN_BairesDev_Playwright.pdf" target="_blank" rel="noopener" download>
+          <span class="resume-file-icon" aria-hidden="true">EN</span>
+          <span class="resume-card-copy">
+            <span class="resume-card-top"><strong>BairesDev · Playwright QA</strong><span class="resume-badge">Recomendado</span></span>
+            <span>English · Personalizado para Playwright, API, cross-browser e CI/CD</span>
+            <small>Atualizado em 01/12/2026 · PDF</small>
+          </span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+        </a>
+
+        <a class="resume-card" href="resumes/Luiz_Paulo_Antunes_Resume_EN.pdf" target="_blank" rel="noopener" download>
+          <span class="resume-file-icon" aria-hidden="true">EN</span>
+          <span class="resume-card-copy">
+            <span class="resume-card-top"><strong>Senior QA Automation</strong></span>
+            <span>English · Versão geral para vagas internacionais</span>
+            <small>Atualizado em 30/11/2026 · PDF</small>
+          </span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+        </a>
+
+        <a class="resume-card" href="resumes/Luiz_Paulo_Antunes_CV_PTBR.pdf" target="_blank" rel="noopener" download>
+          <span class="resume-file-icon" aria-hidden="true">PT</span>
+          <span class="resume-card-copy">
+            <span class="resume-card-top"><strong>Senior QA Automation</strong></span>
+            <span>Português · Versão geral para vagas no Brasil</span>
+            <small>Atualizado em 30/11/2026 · PDF</small>
+          </span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+        </a>
+      </div>
+
+      <p class="resume-help"><strong>No celular:</strong> se o PDF abrir em uma nova tela, use Compartilhar → Salvar em Arquivos ou Downloads.</p>
+    </div>
   </dialog>
 
   <dialog id="accountDialog" class="sheet-dialog account-dialog">

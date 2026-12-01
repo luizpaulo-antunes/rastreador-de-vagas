@@ -19,6 +19,7 @@ const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const jobDialog = $('#jobDialog');
 const accountDialog = $('#accountDialog');
+const resumeDialog = $('#resumeDialog');
 const jobForm = $('#jobForm');
 const cloudConfig = window.JOB_TRACKER_CONFIG || {};
 const cloudEnabled = Boolean(cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey && !cloudConfig.supabaseUrl.includes('COLE_'));
@@ -273,6 +274,10 @@ function showToast(message) {
   showToast.timer = setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
+function openResumeLibrary() {
+  if (!resumeDialog.open) resumeDialog.showModal();
+}
+
 function download(name, content, type) {
   const url = URL.createObjectURL(new Blob([content], {type}));
   const link = document.createElement('a');
@@ -455,6 +460,9 @@ function toggleAuthMode() {
 function setupEvents() {
   for (const id of ['newDesktopBtn', 'newMobileBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
   $('#closeJobDialog').addEventListener('click', () => jobDialog.close());
+  $('#resumeBtn').addEventListener('click', openResumeLibrary);
+  $('#resumeNavBtn').addEventListener('click', openResumeLibrary);
+  $('#closeResumeDialog').addEventListener('click', () => resumeDialog.close());
   $('#accountBtn').addEventListener('click', () => accountDialog.showModal());
   $('#closeAccountDialog').addEventListener('click', () => accountDialog.close());
   $('#filterBtn').addEventListener('click', () => {
@@ -487,8 +495,8 @@ function setupEvents() {
   $('#csvBtn').addEventListener('click', exportCsv);
   $('#importBtn').addEventListener('click', () => $('#importFile').click());
   $('#importFile').addEventListener('change', event => event.target.files[0] && importBackup(event.target.files[0]));
-  $$('.nav-item').forEach(button => button.addEventListener('click', () => {
-    $$('.nav-item').forEach(item => { item.classList.toggle('active', item === button); item.removeAttribute('aria-current'); });
+  $$('.nav-item[data-view]').forEach(button => button.addEventListener('click', () => {
+    $$('.nav-item[data-view]').forEach(item => { item.classList.toggle('active', item === button); item.removeAttribute('aria-current'); });
     button.setAttribute('aria-current', 'page');
     const target = button.dataset.view === 'pipeline' ? $('.main-column') : button.dataset.view === 'followups' ? $('.side-card:first-child') : $('.side-card:last-child');
     target.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
@@ -501,6 +509,7 @@ async function init() {
   setupSelects();
   setupEvents();
   render();
+  if (location.hash === '#curriculos') openResumeLibrary();
   $('#offlineBanner').hidden = navigator.onLine;
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     try { await navigator.serviceWorker.register('./sw.js'); } catch { /* PWA still works online */ }
