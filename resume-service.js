@@ -1,4 +1,4 @@
-import {RESUME_BUCKET} from './resume-utils.js?v=12';
+import {RESUME_BUCKET} from './resume-utils.js?v=13';
 
 const RESUME_FIELDS = 'id,user_id,title,original_file_name,language_code,target_role,storage_path,mime_type,size_bytes,version,is_primary,is_ready,uploaded_at,created_at,updated_at';
 

@@ -78,7 +78,7 @@ test('métrica e origens contabilizam todo card, inclusive vaga salva', () => {
   assert.deepEqual(applicationRecords(records).map(record => record.id), ['2', '3']);
   assert.match(appSource, /metricApplied'\)\.textContent = tracked\.length/);
   assert.match(appSource, /stat\.tracked \+= 1/);
-  assert.match(indexHtml, /<span>Vagas<\/span><strong id="metricApplied">0<\/strong><small>rastreadas<\/small>/);
+  assert.match(indexHtml, /<span>Vagas rastreadas<\/span><strong id="metricApplied">0<\/strong><small><span id="metricApplications">0<\/span> candidaturas enviadas<\/small>/);
 });
 test('reconhece o status sem depender da posição dele no seletor', () => {
   assert.equal(hasApplicationStatus('  Confirmação recebida  '), true);

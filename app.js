@@ -1,4 +1,4 @@
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=12';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=13';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -7,14 +7,15 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=12';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=12';
-import {createUserStorage} from './user-storage.js?v=12';
-import {createResumeService} from './resume-service.js?v=12';
-import {createResumeLibrary} from './resume-library.js?v=12';
-import {createProfileService} from './profile-service.js?v=12';
-import {resumeLanguageLabel} from './resume-utils.js?v=12';
-import {extractPdfText} from './resume-pdf.js?v=12';
+} from './auth-utils.js?v=13';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=13';
+import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=13';
+import {createUserStorage} from './user-storage.js?v=13';
+import {createResumeService} from './resume-service.js?v=13';
+import {createResumeLibrary} from './resume-library.js?v=13';
+import {createProfileService} from './profile-service.js?v=13';
+import {resumeLanguageLabel} from './resume-utils.js?v=13';
+import {extractPdfText} from './resume-pdf.js?v=13';
 import {
   buildUserProfileFromResumeText,
   masterProfileHasResume,
@@ -22,8 +23,8 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=12';
-import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=12';
+} from './user-profile.js?v=13';
+import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=13';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -204,49 +205,116 @@ function filteredRecords() {
   });
 }
 
+function hasActiveJobFilters() {
+  return Boolean(
+    $('#searchFilter').value.trim()
+    || ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter'].some(id => $(`#${id}`).value)
+  );
+}
+
 function renderMetrics() {
   const tracked = trackedRecords(records);
   const applied = applicationRecords(records);
   const replies = applied.filter(record => ['Resposta positiva', 'Resposta negativa'].includes(record.response));
   const interviews = records.filter(record => ['Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final'].includes(record.status));
   const followups = records.filter(record => record.followupDate && record.response === 'Aguardando' && !isTerminal(record));
+  const overdue = followups.filter(record => dayDiff(record.followupDate) > 0);
   $('#metricApplied').textContent = tracked.length;
+  $('#metricApplications').textContent = applied.length;
   $('#metricResponse').textContent = applied.length ? `${Math.round(replies.length / applied.length * 100)}%` : '0%';
   $('#metricInterview').textContent = interviews.length;
   $('#metricFollowups').textContent = followups.length;
+  $('#heroSummary').textContent = overdue.length
+    ? `${overdue.length} ${overdue.length === 1 ? 'follow-up atrasado precisa' : 'follow-ups atrasados precisam'} da sua atenção agora.`
+    : interviews.length
+      ? `${interviews.length} ${interviews.length === 1 ? 'processo seletivo está ativo' : 'processos seletivos estão ativos'}; acompanhe os próximos passos.`
+      : tracked.length
+        ? 'Seu pipeline está em dia. Continue priorizando as vagas com melhor aderência.'
+        : 'Adicione sua primeira vaga para organizar candidaturas, prazos e retornos.';
 }
 
 function renderJobs() {
   const list = filteredRecords();
-  $('#resultCount').textContent = `${list.length} ${list.length === 1 ? 'vaga' : 'vagas'}`;
+  const groups = groupPipelineRecords(list, {today: localToday()});
+  const activeFilters = hasActiveJobFilters();
+  const totalLabel = `${list.length} ${list.length === 1 ? 'vaga' : 'vagas'}`;
+  $('#resultCount').textContent = totalLabel;
   $('#emptyState').hidden = list.length > 0;
-  $('#jobList').innerHTML = list.map(record => {
-    const fit = Math.max(0, Math.min(100, Number(record.fit) || 0));
-    const overdue = record.followupDate && record.response === 'Aguardando' && dayDiff(record.followupDate) > 0;
-    const next = record.nextAction || (record.followupDate ? `Follow-up em ${formatDate(record.followupDate)}` : 'Defina a próxima ação');
-    return `<article class="job-card">
-      <button class="job-card-button" type="button" data-edit-id="${escapeHtml(record.id)}" aria-label="Editar ${escapeHtml(record.company)}, ${escapeHtml(record.role)}">
-        <div class="job-top">
-          <div><h3 class="job-company">${escapeHtml(record.company)}</h3><p class="job-role">${escapeHtml(record.role)}</p></div>
-          ${fit ? `<span class="fit-ring" style="--fit:${fit}%" data-fit="${fit}%" aria-label="Aderência ${fit}%"></span>` : `<span class="priority-marker ${priorityClass(record.priority)}" aria-label="Prioridade ${escapeHtml(record.priority)}"></span>`}
-        </div>
-        <div class="job-meta">
-          <span class="chip ${statusTone(record.status)}">${escapeHtml(record.status)}</span>
-          <span class="chip">${escapeHtml(record.source)}</span>
-          ${overdue ? '<span class="chip danger">Follow-up atrasado</span>' : ''}
-        </div>
-        <div class="job-next"><span>Próximo</span><strong>${escapeHtml(next)}</strong></div>
-      </button>
-    </article>`;
+  $('#jobList').innerHTML = groups.map(group => {
+    const headingId = `pipeline-group-${group.id}`;
+    const cards = group.records.map(record => {
+      const fit = Math.max(0, Math.min(100, Number(record.fit) || 0));
+      const timing = followupTiming(record, localToday());
+      const next = record.nextAction || (record.followupDate ? `Fazer follow-up em ${formatDate(record.followupDate)}` : 'Defina a próxima ação');
+      const priority = record.priority || 'Não informada';
+      const aria = [
+        `Abrir vaga ${record.company || 'sem empresa'}, ${record.role || 'sem cargo'}`,
+        `status ${record.status || 'não informado'}`,
+        `prioridade ${priority}`,
+        fit ? `aderência ${fit} por cento` : '',
+        timing.state !== 'none' ? timing.label : '',
+        `próxima ação: ${next}`
+      ].filter(Boolean).join('. ');
+      return `<article class="job-card">
+        <button class="job-card-button" type="button" data-edit-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(aria)}">
+          <div class="job-identity">
+            <span class="job-company">${escapeHtml(record.company || 'Empresa não informada')}</span>
+            <p class="job-role">${escapeHtml(record.role || 'Cargo não informado')}</p>
+          </div>
+          <div class="job-meta">
+            <span class="chip ${statusTone(record.status)}">${escapeHtml(record.status || 'Sem status')}</span>
+            <span class="chip">${escapeHtml(record.source || 'Origem não informada')}</span>
+            <span class="priority-label ${priorityClass(priority)}">Prioridade ${escapeHtml(priority)}</span>
+            ${fit ? `<span class="fit-badge">${fit}% aderência</span>` : ''}
+          </div>
+          <div class="job-next">
+            <span>Próxima ação</span>
+            <strong>${escapeHtml(next)}</strong>
+            ${timing.state !== 'none' ? `<span class="job-timing ${timing.state}">${escapeHtml(timing.label)}</span>` : ''}
+          </div>
+          <span class="job-open-indicator" aria-hidden="true">›</span>
+        </button>
+      </article>`;
+    }).join('');
+    const heading = `<div class="pipeline-group-heading">
+      <div><h3 id="${headingId}" class="pipeline-group-title">${escapeHtml(group.title)}</h3><p>${escapeHtml(group.description)}</p></div>
+      <span class="pipeline-group-count">${group.records.length}</span>
+    </div>`;
+    if (group.id === 'closed') {
+      return `<details class="pipeline-group tone-${group.tone}" ${activeFilters ? 'open' : ''}>
+        <summary class="pipeline-group-summary">
+          <span class="pipeline-summary-copy"><span class="pipeline-group-title">${escapeHtml(group.title)}</span><span class="pipeline-group-description">${escapeHtml(group.description)}</span></span>
+          <span class="pipeline-group-count">${group.records.length}</span>
+        </summary>
+        <div class="pipeline-group-list">${cards}</div>
+      </details>`;
+    }
+    return `<section class="pipeline-group tone-${group.tone}" aria-labelledby="${headingId}">
+      ${heading}
+      <div class="pipeline-group-list">${cards}</div>
+    </section>`;
   }).join('');
+
+  if (!list.length) {
+    const filteredEmpty = records.length > 0 && activeFilters;
+    $('#emptyStateTitle').textContent = filteredEmpty ? 'Nenhuma vaga com esses filtros' : 'Seu pipeline começa aqui';
+    $('#emptyStateCopy').textContent = filteredEmpty
+      ? 'Remova um filtro ou ajuste a busca para ver outras oportunidades.'
+      : 'Adicione a primeira oportunidade e acompanhe cada próximo passo em um só lugar.';
+    $('#emptyNewBtn').hidden = filteredEmpty;
+    $('#emptyClearFiltersBtn').hidden = !filteredEmpty;
+  }
 }
 
 function renderFollowups() {
   const list = records.filter(record => record.followupDate && record.response === 'Aguardando' && !isTerminal(record))
     .sort((a, b) => a.followupDate.localeCompare(b.followupDate)).slice(0, 7);
   $('#followupList').innerHTML = list.length ? list.map(record => {
-    const overdue = dayDiff(record.followupDate) > 0;
-    return `<div class="followup-item"><div><strong>${escapeHtml(record.company)}</strong><span>${escapeHtml(record.role)}</span></div><div class="followup-date ${overdue ? 'overdue' : ''}">${overdue ? 'Atrasado · ' : ''}${formatDate(record.followupDate, true)}</div></div>`;
+    const timing = followupTiming(record, localToday());
+    return `<button class="followup-item" type="button" data-edit-id="${escapeHtml(record.id)}" aria-label="Abrir ${escapeHtml(record.company)}, follow-up ${escapeHtml(timing.label)}">
+      <span><strong>${escapeHtml(record.company)}</strong><span>${escapeHtml(record.role)}</span></span>
+      <span class="followup-date ${timing.state}">${escapeHtml(timing.label)}</span>
+    </button>`;
   }).join('') : '<p class="empty-inline">Nenhum follow-up pendente. Você está em dia.</p>';
 }
 
@@ -266,7 +334,14 @@ function renderSourceStats() {
     groups.set(source, stat);
   }
   const list = [...groups.entries()].sort((a, b) => b[1].tracked - a[1].tracked);
-  $('#sourceStats').innerHTML = list.length ? list.map(([source, stat]) => `<div class="source-item"><div><strong>${escapeHtml(source)}</strong><span>${stat.tracked} ${stat.tracked === 1 ? 'vaga' : 'vagas'}</span></div><strong>${stat.applications ? Math.round(stat.replies / stat.applications * 100) : 0}%</strong></div>`).join('') : '<p class="empty-inline">Os resultados aparecerão depois das primeiras vagas.</p>';
+  $('#sourceStats').innerHTML = list.length ? list.map(([source, stat]) => {
+    const rate = stat.applications ? Math.round(stat.replies / stat.applications * 100) : 0;
+    return `<button class="source-item" type="button" data-source-value="${escapeHtml(source)}" aria-label="Filtrar por ${escapeHtml(source)}; taxa de resposta ${rate} por cento">
+      <span><strong>${escapeHtml(source)}</strong><span>${stat.replies} ${stat.replies === 1 ? 'resposta' : 'respostas'} em ${stat.applications} ${stat.applications === 1 ? 'candidatura' : 'candidaturas'}</span></span>
+      <strong>${rate}%</strong>
+      <span class="source-progress" aria-hidden="true"><span style="width:${rate}%"></span></span>
+    </button>`;
+  }).join('') : '<p class="empty-inline">As taxas aparecerão depois das primeiras candidaturas.</p>';
 }
 
 function updateFilterCount() {
@@ -1395,6 +1470,30 @@ async function signOut() {
   }
 }
 
+function clearJobFilters() {
+  $('#searchFilter').value = '';
+  for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).value = '';
+  render();
+}
+
+function setMobileView(view, {scroll = true} = {}) {
+  const allowed = new Set(['pipeline', 'followups', 'insights']);
+  const nextView = allowed.has(view) ? view : 'pipeline';
+  document.body.dataset.mobileView = nextView;
+  $$('.nav-item[data-view]').forEach(item => {
+    const active = item.dataset.view === nextView;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
+  if (scroll) {
+    $('#mainContent').scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start'
+    });
+  }
+}
+
 function setupEvents() {
   for (const id of ['newDesktopBtn', 'newMobileBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
   $('#closeJobDialog').addEventListener('click', () => jobDialog.close());
@@ -1416,16 +1515,27 @@ function setupEvents() {
     const panel = $('#filterPanel');
     panel.hidden = !panel.hidden;
     $('#filterBtn').setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) window.setTimeout(() => $('#statusFilter').focus(), 0);
   });
-  $('#clearFilters').addEventListener('click', () => {
-    for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).value = '';
-    render();
-  });
+  $('#clearFilters').addEventListener('click', clearJobFilters);
+  $('#emptyClearFiltersBtn').addEventListener('click', clearJobFilters);
   $('#searchFilter').addEventListener('input', renderJobs);
   for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).addEventListener('change', render);
   $('#jobList').addEventListener('click', event => {
     const button = event.target.closest('[data-edit-id]');
     if (button) openJobForm(records.find(record => record.id === button.dataset.editId));
+  });
+  $('#followupList').addEventListener('click', event => {
+    const button = event.target.closest('[data-edit-id]');
+    if (button) openJobForm(records.find(record => record.id === button.dataset.editId));
+  });
+  $('#sourceStats').addEventListener('click', event => {
+    const button = event.target.closest('[data-source-value]');
+    if (!button) return;
+    ensureSelectValue($('#sourceFilter'), button.dataset.sourceValue);
+    $('#sourceFilter').value = button.dataset.sourceValue;
+    setMobileView('pipeline');
+    render();
   });
   jobForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -1455,12 +1565,13 @@ function setupEvents() {
   $('#csvBtn').addEventListener('click', exportCsv);
   $('#importBtn').addEventListener('click', () => $('#importFile').click());
   $('#importFile').addEventListener('change', event => event.target.files[0] && importBackup(event.target.files[0]));
-  $$('.nav-item[data-view]').forEach(button => button.addEventListener('click', () => {
-    $$('.nav-item[data-view]').forEach(item => { item.classList.toggle('active', item === button); item.removeAttribute('aria-current'); });
-    button.setAttribute('aria-current', 'page');
-    const target = button.dataset.view === 'pipeline' ? $('.main-column') : button.dataset.view === 'followups' ? $('.side-card:first-child') : $('.side-card:last-child');
-    target.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
-  }));
+  $$('.nav-item[data-view]').forEach(button => button.addEventListener('click', () => setMobileView(button.dataset.view)));
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || $('#filterPanel').hidden) return;
+    $('#filterPanel').hidden = true;
+    $('#filterBtn').setAttribute('aria-expanded', 'false');
+    $('#filterBtn').focus();
+  });
   window.addEventListener('offline', () => {
     $('#offlineBanner').hidden = false;
     setSyncState('error', 'Offline');
@@ -1493,6 +1604,7 @@ async function init() {
   updateAuthModeUi();
   renderBaseProfile();
   renderProfileAccess();
+  setMobileView('pipeline', {scroll: false});
   render();
   if (location.hash === '#curriculos') openResumeLibrary();
   if (location.hash === '#aderencia') openProfileAnalyzer();

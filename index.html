@@ -13,9 +13,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
-<body>
+<body data-mobile-view="pipeline">
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
@@ -42,20 +42,20 @@
     </header>
 
     <main id="mainContent">
-      <section class="hero" aria-labelledby="heroTitle">
+      <section class="hero" aria-labelledby="heroTitle" data-mobile-pane="pipeline">
         <div>
-          <p class="eyebrow">SEU PIPELINE</p>
-          <h2 id="heroTitle">Transforme candidaturas em conversas.</h2>
-          <p class="hero-copy">Acompanhe cada vaga, responda no momento certo e descubra os canais que mais funcionam.</p>
+          <p class="eyebrow">VISÃO GERAL</p>
+          <h2 id="heroTitle">Seu pipeline, sem ruído.</h2>
+          <p class="hero-copy" id="heroSummary">Veja primeiro o que precisa de ação e acompanhe cada etapa sem perder prazos.</p>
         </div>
         <button class="primary-button desktop-create" id="newDesktopBtn" type="button">
           <span aria-hidden="true">＋</span> Nova vaga
         </button>
       </section>
 
-      <section class="metrics" aria-label="Resumo das vagas">
+      <section class="metrics" aria-label="Resumo das vagas" data-mobile-pane="pipeline">
         <article class="metric metric-primary">
-          <span>Vagas</span><strong id="metricApplied">0</strong><small>rastreadas</small>
+          <span>Vagas rastreadas</span><strong id="metricApplied">0</strong><small><span id="metricApplications">0</span> candidaturas enviadas</small>
         </article>
         <article class="metric"><span>Resposta</span><strong id="metricResponse">0%</strong><small>dos envios</small></article>
         <article class="metric"><span>Entrevistas</span><strong id="metricInterview">0</strong><small>ativas</small></article>
@@ -63,17 +63,17 @@
       </section>
 
       <section class="workspace">
-        <div class="main-column">
+        <div class="main-column" data-mobile-pane="pipeline">
           <div class="section-heading">
-            <div><p class="eyebrow">CANDIDATURAS</p><h2>Pipeline</h2></div>
-            <span class="count" id="resultCount">0 vagas</span>
+            <div><p class="eyebrow">OPORTUNIDADES</p><h2>Vagas por etapa</h2></div>
+            <span class="count" id="resultCount" role="status" aria-live="polite" aria-atomic="true">0 vagas</span>
           </div>
 
           <div class="search-row">
             <label class="search-field">
               <span class="sr-only">Buscar vagas</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-              <input id="searchFilter" type="search" placeholder="Empresa, vaga ou contato" autocomplete="off">
+              <input id="searchFilter" type="search" placeholder="Buscar empresa, vaga ou contato" autocomplete="off">
             </label>
             <button class="filter-button" id="filterBtn" type="button" aria-expanded="false" aria-controls="filterPanel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
@@ -89,22 +89,23 @@
             <button class="text-button" id="clearFilters" type="button">Limpar filtros</button>
           </div>
 
-          <div class="job-list" id="jobList" aria-live="polite"></div>
+          <div class="job-list" id="jobList"></div>
           <div class="empty-state" id="emptyState" hidden>
-            <div class="empty-icon" aria-hidden="true">⌕</div>
-            <h3>Nenhuma vaga encontrada</h3>
-            <p>Ajuste os filtros ou adicione uma nova oportunidade.</p>
+            <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+            <h3 id="emptyStateTitle">Nenhuma vaga encontrada</h3>
+            <p id="emptyStateCopy">Ajuste os filtros ou adicione uma nova oportunidade.</p>
             <button class="primary-button" id="emptyNewBtn" type="button">Nova vaga</button>
+            <button class="secondary-button" id="emptyClearFiltersBtn" type="button" hidden>Limpar filtros</button>
           </div>
         </div>
 
         <aside class="side-column" aria-label="Acompanhamento">
-          <section class="side-card">
+          <section class="side-card followups-section" id="followupsSection" data-mobile-pane="followups">
             <div class="side-heading"><div><p class="eyebrow">AGENDA</p><h2>Próximos follow-ups</h2></div></div>
             <div id="followupList" class="followup-list"></div>
           </section>
-          <section class="side-card">
-            <div class="side-heading"><div><p class="eyebrow">ORIGENS</p><h2>Onde você avança</h2></div></div>
+          <section class="side-card insights-section" id="insightsSection" data-mobile-pane="insights">
+            <div class="side-heading"><div><p class="eyebrow">ORIGENS</p><h2>Taxa de resposta</h2></div></div>
             <div id="sourceStats" class="source-list"></div>
           </section>
         </aside>
@@ -115,7 +116,7 @@
 
     <nav class="bottom-nav" aria-label="Navegação principal">
       <button class="nav-item active" type="button" data-view="pipeline" aria-current="page">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg><span>Pipeline</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg><span>Vagas</span>
       </button>
       <button class="nav-item" type="button" data-view="followups">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v3M18 3v3M4 8h16v12H4zM8 12h3M8 16h7"/></svg><span>Follow-ups</span>
@@ -132,7 +133,7 @@
     </nav>
   </div>
 
-  <dialog id="jobDialog" class="sheet-dialog">
+  <dialog id="jobDialog" class="sheet-dialog" aria-labelledby="jobDialogTitle">
     <form id="jobForm" method="dialog">
       <header class="dialog-header">
         <button class="icon-button" id="closeJobDialog" type="button" aria-label="Fechar formulário">×</button>
@@ -279,10 +280,10 @@
     </div>
   </dialog>
 
-  <dialog id="profileDialog" class="sheet-dialog profile-dialog">
+  <dialog id="profileDialog" class="sheet-dialog profile-dialog" aria-labelledby="profileDialogTitle">
     <div class="dialog-header">
       <button class="icon-button" id="closeProfileDialog" type="button" aria-label="Fechar perfil e análise">×</button>
-      <div><p class="eyebrow">PERFIL-BASE</p><h2>Aderência à vaga</h2></div><span></span>
+      <div><p class="eyebrow">PERFIL-BASE</p><h2 id="profileDialogTitle">Aderência à vaga</h2></div><span></span>
     </div>
     <div class="dialog-body profile-dialog-body">
       <section class="resume-state profile-unavailable" id="profileUnavailableState">
@@ -432,6 +433,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
 </body>
 </html>
