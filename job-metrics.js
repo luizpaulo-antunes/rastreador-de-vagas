@@ -25,6 +25,10 @@ export function applicationRecords(records = []) {
   return records.filter(isApplication);
 }
 
+export function trackedRecords(records = []) {
+  return records.filter(record => record && typeof record === 'object');
+}
+
 export function ensureApplicationDate(record, today) {
   if (!record || String(record.dateApplied || '').trim() || !hasApplicationStatus(record.status)) return record;
   return {...record, dateApplied: today};
@@ -40,4 +44,3 @@ export function applicationFormDefaults(today, followupDate) {
     nextAction: 'Acompanhar retorno e fazer follow-up'
   };
 }
-
