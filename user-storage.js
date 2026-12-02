@@ -1,9 +1,12 @@
 const RECORDS_PREFIX = 'minhasVagas.records.v3';
 const OUTBOX_PREFIX = 'minhasVagas.outbox.v3';
 const ANALYSIS_DRAFT_PREFIX = 'minhasVagas.analysisDraft.v2';
+const PROFILE_PREFIX = 'minhasVagas.profile.v1';
 const LEGACY_RECORDS_KEYS = ['minhasVagas.records.v2', 'pipelineVagasLuizV1'];
 const LEGACY_OUTBOX_KEY = 'minhasVagas.outbox.v2';
 const LEGACY_ANALYSIS_DRAFT_KEY = 'minhasVagas.analysisDraft.v1';
+const LEGACY_RECORD_IDS_KEY = 'minhasVagas.legacyOwnerRecordIds.v1';
+const LEGACY_OWNER_USER_ID_KEY = 'minhasVagas.legacyOwnerUserId.v1';
 
 function parseJson(storage, key, fallback) {
   try {
@@ -32,7 +35,8 @@ export function userStorageKeys(userId = null) {
   return {
     records: `${RECORDS_PREFIX}.${scope}`,
     outbox: `${OUTBOX_PREFIX}.${scope}`,
-    analysisDraft: `${ANALYSIS_DRAFT_PREFIX}.${scope}`
+    analysisDraft: `${ANALYSIS_DRAFT_PREFIX}.${scope}`,
+    profile: `${PROFILE_PREFIX}.${scope}`
   };
 }
 
@@ -60,9 +64,12 @@ function mergeOutbox(existing, incoming) {
   return [...merged.values()];
 }
 
-export function createUserStorage({storage, normalizeRecord = value => value, initialRecords = []}) {
+export function createUserStorage({storage, normalizeRecord = value => value, initialRecords = [], legacyOwnerEmail = ''}) {
   if (!storage) throw new TypeError('Um armazenamento local é obrigatório.');
-  let activeUserId = null;
+  // `undefined` means that authentication has not been resolved yet. This is
+  // intentionally different from the signed-out (anonymous) `null` scope.
+  let activeUserId;
+  const normalizedLegacyOwnerEmail = String(legacyOwnerEmail).trim().toLowerCase();
 
   function normalizeRecords(value) {
     return Array.isArray(value) ? value.map(normalizeRecord).filter(Boolean) : [];
@@ -74,7 +81,8 @@ export function createUserStorage({storage, normalizeRecord = value => value, in
     return {
       records: normalizeRecords(parseJson(storage, keys.records, [])),
       outbox: Array.isArray(savedOutbox) ? savedOutbox : [],
-      analysisDraft: parseJson(storage, keys.analysisDraft, {}) || {}
+      analysisDraft: parseJson(storage, keys.analysisDraft, {}) || {},
+      profile: parseJson(storage, keys.profile, null) || null
     };
   }
 
@@ -83,12 +91,11 @@ export function createUserStorage({storage, normalizeRecord = value => value, in
     const recordsWritten = writeJson(storage, keys.records, normalizeRecords(snapshot.records));
     const outboxWritten = writeJson(storage, keys.outbox, Array.isArray(snapshot.outbox) ? snapshot.outbox : []);
     const draftWritten = writeJson(storage, keys.analysisDraft, snapshot.analysisDraft && typeof snapshot.analysisDraft === 'object' ? snapshot.analysisDraft : {});
-    return recordsWritten && outboxWritten && draftWritten;
+    const profileWritten = writeJson(storage, keys.profile, snapshot.profile && typeof snapshot.profile === 'object' ? snapshot.profile : null);
+    return recordsWritten && outboxWritten && draftWritten && profileWritten;
   }
 
-  function migrateLegacyToAnonymous() {
-    const anonymousKeys = userStorageKeys(null);
-    if (storage.getItem(anonymousKeys.records) !== null || storage.getItem(anonymousKeys.outbox) !== null || storage.getItem(anonymousKeys.analysisDraft) !== null) return;
+  function legacySnapshot() {
     let legacyRecords = null;
     for (const key of LEGACY_RECORDS_KEYS) {
       const candidate = parseJson(storage, key, null);
@@ -100,18 +107,41 @@ export function createUserStorage({storage, normalizeRecord = value => value, in
     const snapshot = {
       records: normalizeRecords(legacyRecords ?? initialRecords),
       outbox: parseJson(storage, LEGACY_OUTBOX_KEY, []),
-      analysisDraft: parseJson(storage, LEGACY_ANALYSIS_DRAFT_KEY, {})
+      analysisDraft: parseJson(storage, LEGACY_ANALYSIS_DRAFT_KEY, {}),
+      profile: null
     };
     if (!Array.isArray(snapshot.outbox)) snapshot.outbox = [];
-    if (!writeSnapshot(null, snapshot)) return;
+    return snapshot;
+  }
+
+  function claimLegacyData(account) {
+    if (!account?.id || !normalizedLegacyOwnerEmail) return;
+    const accountEmail = String(account.email || '').trim().toLowerCase();
+    if (accountEmail !== normalizedLegacyOwnerEmail) return;
+
+    const anonymous = readSnapshot(null);
+    const legacy = legacySnapshot();
+    const target = readSnapshot(account.id);
+    const claimed = {
+      records: mergeRecords(mergeRecords(target.records, anonymous.records), legacy.records),
+      outbox: mergeOutbox(mergeOutbox(target.outbox, anonymous.outbox), legacy.outbox),
+      analysisDraft: Object.keys(target.analysisDraft || {}).length
+        ? target.analysisDraft
+        : Object.keys(anonymous.analysisDraft || {}).length
+          ? anonymous.analysisDraft
+          : legacy.analysisDraft,
+      profile: target.profile || anonymous.profile || null
+    };
+    if (!writeSnapshot(account.id, claimed)) return;
+    writeJson(storage, LEGACY_RECORD_IDS_KEY, claimed.records.map(record => record?.id).filter(Boolean));
+    try { storage.setItem(LEGACY_OWNER_USER_ID_KEY, account.id); } catch { /* O namespace por usuário continua isolado. */ }
+    writeSnapshot(null, {records: [], outbox: [], analysisDraft: {}, profile: null});
     try {
       for (const key of [...LEGACY_RECORDS_KEYS, LEGACY_OUTBOX_KEY, LEGACY_ANALYSIS_DRAFT_KEY]) storage.removeItem(key);
     } catch {
-      // A cópia versionada já está segura; a remoção é apenas limpeza.
+      // A cópia no espaço do proprietário já está segura; a remoção é apenas limpeza.
     }
   }
-
-  migrateLegacyToAnonymous();
 
   return {
     get activeUserId() { return activeUserId; },
@@ -125,22 +155,26 @@ export function createUserStorage({storage, normalizeRecord = value => value, in
     saveAnalysisDraft(draft) {
       return writeJson(storage, userStorageKeys(activeUserId).analysisDraft, draft && typeof draft === 'object' ? draft : {});
     },
-    switchUser(nextUserId) {
-      const normalizedUserId = nextUserId || null;
+    saveProfile(profile) {
+      return writeJson(storage, userStorageKeys(activeUserId).profile, profile && typeof profile === 'object' ? profile : null);
+    },
+    legacyRecords() {
+      const legacy = legacySnapshot().records;
+      const ids = parseJson(storage, LEGACY_RECORD_IDS_KEY, []);
+      return mergeRecords(
+        Array.isArray(ids) ? ids.filter(Boolean).map(id => ({id})) : [],
+        legacy
+      );
+    },
+    isLegacyOwnerUser(userId) {
+      try { return Boolean(userId) && storage.getItem(LEGACY_OWNER_USER_ID_KEY) === userId; }
+      catch { return false; }
+    },
+    switchUser(nextAccount) {
+      const account = nextAccount?.id ? {id: nextAccount.id, email: nextAccount.email || ''} : null;
+      const normalizedUserId = account?.id || null;
       if (normalizedUserId === activeUserId) return readSnapshot();
-      const previousUserId = activeUserId;
-      if (previousUserId === null && normalizedUserId) {
-        const anonymous = readSnapshot(null);
-        if (anonymous.records.length || anonymous.outbox.length || Object.keys(anonymous.analysisDraft || {}).length) {
-          const target = readSnapshot(normalizedUserId);
-          const claimed = {
-            records: mergeRecords(target.records, anonymous.records),
-            outbox: mergeOutbox(target.outbox, anonymous.outbox),
-            analysisDraft: Object.keys(target.analysisDraft || {}).length ? target.analysisDraft : anonymous.analysisDraft
-          };
-          if (writeSnapshot(normalizedUserId, claimed)) writeSnapshot(null, {records: [], outbox: [], analysisDraft: {}});
-        }
-      }
+      if (account) claimLegacyData(account);
       activeUserId = normalizedUserId;
       return readSnapshot();
     }

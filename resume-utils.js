@@ -99,6 +99,12 @@ export function resumeErrorInfo(error) {
   const message = String(error?.message || '').toLowerCase();
   const status = Number(error?.status || error?.statusCode || 0);
   if (code === 'offline') return {code: 'offline', message: 'Conecte-se à internet para gerenciar seus currículos.'};
+  if (code === 'resume_text_unreadable') {
+    return {code, message: 'Não consegui ler o texto deste PDF. Envie uma versão com texto selecionável, não uma imagem digitalizada.'};
+  }
+  if (code === 'profile_storage_failed') {
+    return {code, message: 'O currículo foi lido, mas o perfil não pôde ser salvo neste aparelho. Libere espaço no navegador e tente novamente.'};
+  }
   if (status === 413 || code.includes('too_large') || message.includes('maximum allowed size')) {
     return {code: 'too-large', message: `O PDF deve ter no máximo ${formatResumeSize(MAX_RESUME_BYTES)}.`};
   }

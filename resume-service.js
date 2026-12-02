@@ -1,4 +1,4 @@
-import {RESUME_BUCKET} from './resume-utils.js?v=10';
+import {RESUME_BUCKET} from './resume-utils.js?v=11';
 
 const RESUME_FIELDS = 'id,user_id,title,original_file_name,language_code,target_role,storage_path,mime_type,size_bytes,version,is_primary,is_ready,uploaded_at,created_at,updated_at';
 
@@ -23,6 +23,13 @@ function cleanupRequired(originalError, cleanupError) {
   wrapped.cause = originalError;
   wrapped.cleanupCause = cleanupError;
   return wrapped;
+}
+
+function isMissingStorageObject(error) {
+  const status = Number(error?.status || error?.statusCode || 0);
+  const code = String(error?.code || '').toLowerCase();
+  const message = String(error?.message || '').toLowerCase();
+  return status === 404 || code === 'not_found' || message.includes('object not found');
 }
 
 async function setPrimaryResume(client, resumeId) {
@@ -137,7 +144,7 @@ export function createResumeService({getClient}) {
     async remove({userId, resume}) {
       const client = requireClient(getClient);
       const {error: storageError} = await client.storage.from(RESUME_BUCKET).remove([resume.storage_path]);
-      if (storageError) throw storageError;
+      if (storageError && !isMissingStorageObject(storageError)) throw storageError;
       const {error: metadataError} = await client
         .from('user_resumes')
         .delete()

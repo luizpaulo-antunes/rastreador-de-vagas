@@ -12,65 +12,89 @@ class MemoryStorage {
 
 const userA = '11111111-1111-4111-8111-111111111111';
 const userB = '22222222-2222-4222-8222-222222222222';
+const ownerEmail = 'luizpaulo.antunes@hotmail.com';
+const accountA = {id: userA, email: ownerEmail};
+const accountB = {id: userB, email: 'luizpaulo.yamamoto@gmail.com'};
 
-test('migra dados v2 para o espaço anônimo e os transfere no primeiro login', () => {
+test('somente o proprietário reivindica os dados legados v2', () => {
   const storage = new MemoryStorage({
     'minhasVagas.records.v2': JSON.stringify([{id: 'job-1', company: 'A'}]),
-    'minhasVagas.outbox.v2': JSON.stringify([{id: 'job-1', op: 'upsert'}])
+    'minhasVagas.outbox.v2': JSON.stringify([{id: 'job-1', op: 'upsert'}]),
+    'minhasVagas.analysisDraft.v1': JSON.stringify({title: 'Privado', description: 'Rascunho do proprietário'})
   });
-  const manager = createUserStorage({storage});
-  assert.equal(manager.snapshot().records[0].company, 'A');
-  const signedIn = manager.switchUser(userA);
+  const manager = createUserStorage({storage, legacyOwnerEmail: ownerEmail});
+  assert.deepEqual(manager.snapshot(), {records: [], outbox: [], analysisDraft: {}, profile: null});
+
+  const otherAccount = manager.switchUser(accountB);
+  assert.deepEqual(otherAccount, {records: [], outbox: [], analysisDraft: {}, profile: null});
+  assert.notEqual(storage.getItem('minhasVagas.records.v2'), null);
+
+  manager.switchUser(null);
+  const signedIn = manager.switchUser({...accountA, email: ' LuizPaulo.Antunes@Hotmail.com '});
   assert.equal(signedIn.records.length, 1);
   assert.equal(signedIn.outbox.length, 1);
+  assert.equal(signedIn.analysisDraft.description, 'Rascunho do proprietário');
   manager.switchUser(null);
-  assert.deepEqual(manager.snapshot(), {records: [], outbox: [], analysisDraft: {}});
+  assert.deepEqual(manager.snapshot(), {records: [], outbox: [], analysisDraft: {}, profile: null});
   assert.equal(storage.getItem('minhasVagas.records.v2'), null);
+  assert.deepEqual(manager.legacyRecords().map(record => record.id), ['job-1']);
 });
 
 test('mantém vagas e fila isoladas entre duas contas no mesmo navegador', () => {
   const storage = new MemoryStorage();
-  const manager = createUserStorage({storage});
-  manager.switchUser(userA);
+  const manager = createUserStorage({storage, legacyOwnerEmail: ownerEmail});
+  manager.switchUser(accountA);
   manager.saveRecords([{id: 'a', company: 'Conta A'}]);
   manager.saveOutbox([{id: 'a', op: 'upsert'}]);
   manager.switchUser(null);
-  manager.switchUser(userB);
-  assert.deepEqual(manager.snapshot(), {records: [], outbox: [], analysisDraft: {}});
+  manager.switchUser(accountB);
+  assert.deepEqual(manager.snapshot(), {records: [], outbox: [], analysisDraft: {}, profile: null});
   manager.saveRecords([{id: 'b', company: 'Conta B'}]);
-  manager.switchUser(userA);
+  manager.switchUser(accountA);
   assert.deepEqual(manager.snapshot().records.map(item => item.company), ['Conta A']);
   assert.deepEqual(manager.snapshot().outbox.map(item => item.id), ['a']);
 });
 
-test('dados criados no modo local são assumidos somente pela conta que entrar', () => {
+test('dados anônimos não são assumidos por outra conta', () => {
   const storage = new MemoryStorage();
-  const manager = createUserStorage({storage});
+  const manager = createUserStorage({storage, legacyOwnerEmail: ownerEmail});
   manager.saveRecords([{id: 'local', company: 'Local', updatedAt: '2026-12-01T00:00:00Z'}]);
-  assert.equal(manager.switchUser(userA).records[0].company, 'Local');
+  assert.equal(manager.switchUser(accountB).records.length, 0);
   manager.switchUser(null);
-  manager.switchUser(userB);
-  assert.equal(manager.snapshot().records.length, 0);
+  assert.equal(manager.switchUser(accountA).records[0].company, 'Local');
 });
 
 test('rascunho da análise também fica isolado por conta', () => {
   const storage = new MemoryStorage();
-  const manager = createUserStorage({storage});
+  const manager = createUserStorage({storage, legacyOwnerEmail: ownerEmail});
   manager.saveAnalysisDraft({title: 'Vaga A', description: 'Privado A'});
-  assert.equal(manager.switchUser(userA).analysisDraft.description, 'Privado A');
+  assert.equal(manager.switchUser(accountA).analysisDraft.description, 'Privado A');
   manager.saveAnalysisDraft({title: 'Vaga A2', description: 'Atualizado A'});
   manager.switchUser(null);
-  manager.switchUser(userB);
+  manager.switchUser(accountB);
   assert.deepEqual(manager.snapshot().analysisDraft, {});
-  manager.switchUser(userA);
+  manager.switchUser(accountA);
   assert.equal(manager.snapshot().analysisDraft.description, 'Atualizado A');
+});
+
+test('perfil derivado do currículo fica isolado por conta', () => {
+  const storage = new MemoryStorage();
+  const manager = createUserStorage({storage, legacyOwnerEmail: ownerEmail});
+  manager.switchUser(accountA);
+  manager.saveProfile({sourceResumeId: 'resume-a', skillCatalog: [{id: 'playwright'}]});
+  manager.switchUser(accountB);
+  assert.equal(manager.snapshot().profile, null);
+  manager.saveProfile({sourceResumeId: 'resume-b', skillCatalog: [{id: 'java'}]});
+  manager.switchUser(accountA);
+  assert.equal(manager.snapshot().profile.sourceResumeId, 'resume-a');
 });
 
 test('usa chaves previsíveis sem compartilhar o namespace', () => {
   assert.deepEqual(userStorageKeys(null), {
     records: 'minhasVagas.records.v3.anonymous',
     outbox: 'minhasVagas.outbox.v3.anonymous',
-    analysisDraft: 'minhasVagas.analysisDraft.v2.anonymous'
+    analysisDraft: 'minhasVagas.analysisDraft.v2.anonymous',
+    profile: 'minhasVagas.profile.v1.anonymous'
   });
   assert.notEqual(userStorageKeys(userA).records, userStorageKeys(userB).records);
 });

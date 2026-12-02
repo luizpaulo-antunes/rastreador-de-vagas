@@ -38,6 +38,8 @@ test('biblioteca de currículos expõe estados, controles e semântica acessíve
   const requiredIds = [
     'resumeDialog',
     'resumeDialogTitle',
+    'resumeOnboardingIntro',
+    'resumeOnboardingAccountBtn',
     'resumeStatus',
     'resumeSignedOutState',
     'resumeSignInBtn',
@@ -109,46 +111,55 @@ test('HTML e service worker não publicam nem armazenam currículos pessoais est
   assert.doesNotMatch(serviceWorkerSource, /["'`]\.?\/?[^"'`]*\.pdf(?:[?#][^"'`]*)?["'`]/i, 'sw.js ainda armazena um PDF estático');
 });
 
-test('analisador legado não atribui o perfil do Luiz a outras contas', () => {
+test('cada conta usa somente o perfil criado do próprio currículo', () => {
   openingTag(indexHtml, 'profileUnavailableState');
   openingTag(indexHtml, 'profileUnavailableMessage');
   openingTag(indexHtml, 'profileSignInBtn');
-  assert.match(indexHtml, /data-profile-owner-content/i);
-  assert.match(appSource, /function canUseLegacyProfile\(\)/);
-  assert.match(appSource, /session\.user\.email\.trim\(\)\.toLowerCase\(\) === legacyProfileOwnerEmail/);
-  assert.match(appSource, /if \(!canUseLegacyProfile\(\)\) \{[\s\S]*?return;[\s\S]*?\}/);
+  assert.match(indexHtml, /data-profile-content/i);
+  assert.doesNotMatch(appSource, /function canUseLegacyProfile\(\)/);
+  assert.doesNotMatch(appSource, /legacyProfileSnapshot/);
+  assert.match(appSource, /function activeProfile\(\) \{[\s\S]*?return userProfile;/);
+  assert.match(appSource, /analyzeJobDescription\(description, \{profile\}\)/);
+  assert.match(appSource, /buildUserProfileFromResumeText/);
+  assert.match(appSource, /userStorage\.saveProfile\(nextProfile\)/);
 });
 
-test('app shell e imports usam somente os módulos da versão 10', () => {
-  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v10["'];/);
+test('app shell e imports usam somente os módulos da versão 11', () => {
+  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v11["'];/);
 
   for (const asset of [
-    './styles.css?v=10',
-    './app.js?v=10',
-    './profile-data.js?v=10',
-    './auth-utils.js?v=10',
-    './job-metrics.js?v=10',
-    './resume-utils.js?v=10',
-    './resume-service.js?v=10',
-    './resume-library.js?v=10',
-    './user-storage.js?v=10'
+    './styles.css?v=11',
+    './app.js?v=11',
+    './profile-data.js?v=11',
+    './auth-utils.js?v=11',
+    './job-metrics.js?v=11',
+    './resume-utils.js?v=11',
+    './resume-service.js?v=11',
+    './resume-library.js?v=11',
+    './user-storage.js?v=11',
+    './resume-pdf.js?v=11',
+    './user-profile.js?v=11',
+    './account-isolation.js?v=11'
   ]) {
-    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v10`);
+    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v11`);
   }
 
   for (const modulePath of [
-    './profile-data.js?v=10',
-    './auth-utils.js?v=10',
-    './job-metrics.js?v=10',
-    './resume-service.js?v=10',
-    './resume-library.js?v=10',
-    './user-storage.js?v=10'
+    './profile-data.js?v=11',
+    './auth-utils.js?v=11',
+    './job-metrics.js?v=11',
+    './resume-service.js?v=11',
+    './resume-library.js?v=11',
+    './user-storage.js?v=11',
+    './resume-pdf.js?v=11',
+    './user-profile.js?v=11',
+    './account-isolation.js?v=11'
   ]) {
-    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v10`);
+    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v11`);
   }
 
-  assert.ok(indexHtml.includes('styles.css?v=10'));
-  assert.ok(indexHtml.includes('app.js?v=10'));
+  assert.ok(indexHtml.includes('styles.css?v=11'));
+  assert.ok(indexHtml.includes('app.js?v=11'));
   assert.doesNotMatch(`${indexHtml}\n${appSource}\n${serviceWorkerSource}`, /\?v=[0-9]\b/);
 });
 

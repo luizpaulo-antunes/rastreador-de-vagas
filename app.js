@@ -1,4 +1,4 @@
-import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=10';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=11';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -7,11 +7,14 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=10';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=10';
-import {createUserStorage} from './user-storage.js?v=10';
-import {createResumeService} from './resume-service.js?v=10';
-import {createResumeLibrary} from './resume-library.js?v=10';
+} from './auth-utils.js?v=11';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=11';
+import {createUserStorage} from './user-storage.js?v=11';
+import {createResumeService} from './resume-service.js?v=11';
+import {createResumeLibrary} from './resume-library.js?v=11';
+import {extractPdfText} from './resume-pdf.js?v=11';
+import {buildUserProfileFromResumeText} from './user-profile.js?v=11';
+import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=11';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -42,6 +45,7 @@ const legacyProfileOwnerEmail = String(cloudConfig.legacyProfileOwnerEmail || ''
 const userStorage = createUserStorage({
   storage: localStorage,
   initialRecords: INITIAL_RECORDS,
+  legacyOwnerEmail: legacyProfileOwnerEmail,
   normalizeRecord(record) {
     if (!record || typeof record !== 'object') return null;
     return {
@@ -51,7 +55,12 @@ const userStorage = createUserStorage({
     };
   }
 });
-let {records, outbox, analysisDraft} = userStorage.snapshot();
+// Do not render any persisted namespace before Supabase resolves the account.
+// This prevents a stale anonymous/legacy cache from flashing on screen.
+let records = [];
+let outbox = [];
+let analysisDraft = {};
+let userProfile = null;
 let supabase = null;
 let session = null;
 let authMode = 'signin';
@@ -67,6 +76,8 @@ let outboxFlush = null;
 let dataScopeVersion = 0;
 let lastAnalysis = null;
 let resumeLibrary = null;
+let resumeService = null;
+let profileHydration = null;
 
 function saveLocalRecords() {
   if (!userStorage.saveRecords(records)) showToast('Não foi possível salvar neste aparelho.');
@@ -323,15 +334,46 @@ function openResumeLibrary() {
   resumeLibrary?.open();
 }
 
-function canUseLegacyProfile() {
-  return Boolean(session?.user?.email)
-    && session.user.email.trim().toLowerCase() === legacyProfileOwnerEmail;
+function activeProfile() {
+  return userProfile;
+}
+
+function displayProfile(profile) {
+  if (!profile) return null;
+  if (profile.name) return profile;
+  const source = profile.sourceResume || {};
+  const detected = Number(profile.stats?.detectedSkillCount || 0);
+  const email = session?.user?.email || 'Perfil profissional';
+  return {
+    ...profile,
+    name: session?.user?.user_metadata?.full_name || email.split('@')[0],
+    headline: source.targetRole || 'Perfil profissional extraído do currículo',
+    summary: `Perfil criado localmente a partir de “${source.title || 'currículo principal'}”, com ${detected} competências identificadas. Revise as evidências antes de usar a pontuação em uma candidatura.`,
+    updatedAt: profile.generatedAt ? formatDate(profile.generatedAt.slice(0, 10)) : 'agora',
+    facts: [
+      {label: 'Experiência', value: profile.seniority?.yearsLabel || 'Não informada'},
+      {label: 'Competências', value: `${detected} identificadas`},
+      {label: 'Currículo', value: source.title || 'Principal'},
+      {label: 'Privacidade', value: 'Análise local'}
+    ],
+    experience: []
+  };
+}
+
+function profileInitials(value) {
+  const parts = String(value || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'CV';
+  return [parts[0], parts.length > 1 ? parts.at(-1) : '']
+    .filter(Boolean)
+    .map(part => Array.from(part)[0] || '')
+    .join('')
+    .toLocaleUpperCase('pt-BR') || 'CV';
 }
 
 function renderProfileAccess() {
-  const allowed = canUseLegacyProfile();
+  const allowed = Boolean(session && activeProfile());
   $('#profileUnavailableState').hidden = allowed;
-  $$('[data-profile-owner-content]').forEach(element => {
+  $$('[data-profile-content]').forEach(element => {
     if (element.id === 'analysisResult') {
       if (!allowed) element.hidden = true;
       return;
@@ -340,18 +382,144 @@ function renderProfileAccess() {
   });
   $('#profileSignInBtn').hidden = Boolean(session);
   $('#profileUnavailableMessage').textContent = session
-    ? 'Este perfil-base pertence a Luiz Paulo e não será usado na sua conta. Seus PDFs permanecem privados; a extração automática do currículo ainda não está disponível.'
-    : 'A análise atual pertence a Luiz Paulo e só é liberada na conta dele. Entre para confirmar sua conta.';
+    ? 'Envie um currículo principal para criar sua base privada de competências e liberar a análise de aderência.'
+    : 'Entre e envie seu currículo. O app criará uma base privada para comparar suas experiências com cada vaga.';
+  if (allowed) renderBaseProfile();
 }
 
 function renderBaseProfile() {
-  $('#profileName').textContent = BASE_PROFILE.name;
-  $('#profileHeadline').textContent = BASE_PROFILE.headline;
-  $('#profileSummary').textContent = BASE_PROFILE.summary;
-  $('#profileUpdatedAt').textContent = `Base atualizada em ${BASE_PROFILE.updatedAt}`;
-  $('#profileFacts').innerHTML = BASE_PROFILE.facts.map(item => `<div class="profile-fact"><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(item.value)}</strong></div>`).join('');
-  $('#profileSkillGroups').innerHTML = visibleSkillsByGroup().map(group => `<section class="profile-skill-group"><h3>${escapeHtml(group.name)}</h3><div class="profile-skill-list">${group.skills.map(skill => `<span class="profile-skill" title="${escapeHtml(skill.evidence)}">${escapeHtml(skill.label)} · ${escapeHtml(skill.years || '')}</span>`).join('')}</div></section>`).join('');
-  $('#profileExperience').innerHTML = BASE_PROFILE.experience.map(item => `<article class="profile-role"><div class="profile-role-head"><strong>${escapeHtml(item.company)}</strong><time>${escapeHtml(item.period)}</time></div><h4>${escapeHtml(item.role)}</h4><p>${escapeHtml(item.summary)}</p></article>`).join('');
+  const profile = displayProfile(activeProfile());
+  if (!profile) return;
+  $('#profileAvatar').textContent = profileInitials(profile.name);
+  $('#profileName').textContent = profile.name;
+  $('#profileHeadline').textContent = profile.headline;
+  $('#profileSummary').textContent = profile.summary;
+  $('#profileUpdatedAt').textContent = `Base atualizada em ${profile.updatedAt}`;
+  $('#profileFacts').innerHTML = (profile.facts || []).map(item => `<div class="profile-fact"><span>${escapeHtml(item.label)}</span><strong>${escapeHtml(item.value)}</strong></div>`).join('');
+  $('#profileSkillGroups').innerHTML = visibleSkillsByGroup(profile.skillCatalog).map(group => `<section class="profile-skill-group"><h3>${escapeHtml(group.name)}</h3><div class="profile-skill-list">${group.skills.map(skill => `<span class="profile-skill" title="${escapeHtml(skill.evidence)}">${escapeHtml(skill.label)}${skill.years ? ` · ${escapeHtml(skill.years)}` : ''}</span>`).join('')}</div></section>`).join('');
+  $('#profileExperience').innerHTML = (profile.experience || []).length
+    ? profile.experience.map(item => `<article class="profile-role"><div class="profile-role-head"><strong>${escapeHtml(item.company)}</strong><time>${escapeHtml(item.period)}</time></div><h4>${escapeHtml(item.role)}</h4><p>${escapeHtml(item.summary)}</p></article>`).join('')
+    : '<p class="empty-inline">As experiências são representadas pelas evidências encontradas no currículo principal.</p>';
+}
+
+async function prepareProfileFromResumeFile({file, title, languageCode, targetRole}) {
+  const text = await extractPdfText(file);
+  return {
+    ...buildUserProfileFromResumeText(text, {referenceYear: new Date().getFullYear()}),
+    generatedAt: new Date().toISOString(),
+    sourceResume: {
+      title,
+      languageCode,
+      targetRole: targetRole || ''
+    }
+  };
+}
+
+function profileMatchesResume(profile, resume) {
+  return Boolean(profile && resume)
+    && profile.sourceResume?.id === resume.id
+    && Number(profile.sourceResume?.version || 0) === Number(resume.version || 1);
+}
+
+function currentPrimaryResume() {
+  const resumes = resumeLibrary?.getResumes?.() || [];
+  return resumes.find(item => item.is_primary) || resumes[0] || null;
+}
+
+async function storePreparedProfile({profile, resume, userId}) {
+  const currentPrimary = currentPrimaryResume();
+  if (!profile
+    || session?.user?.id !== userId
+    || !resume?.is_primary
+    || !profileMatchesResume({sourceResume: {id: resume.id, version: resume.version}}, currentPrimary)) return false;
+  const nextProfile = {
+    ...profile,
+    generatedAt: new Date().toISOString(),
+    sourceResume: {
+      ...(profile.sourceResume || {}),
+      id: resume.id,
+      version: Number(resume.version || 1),
+      title: resume.title,
+      languageCode: resume.language_code,
+      targetRole: resume.target_role || ''
+    }
+  };
+  if (!userStorage.saveProfile(nextProfile)) {
+    const error = new Error('Não foi possível salvar o perfil criado neste aparelho.');
+    error.code = 'profile_storage_failed';
+    throw error;
+  }
+  userProfile = nextProfile;
+  renderProfileAccess();
+  return true;
+}
+
+async function ensureProfileForResume(resume) {
+  const userId = session?.user?.id;
+  const scopeVersion = dataScopeVersion;
+  if (!userId || !resumeService || !resume || profileMatchesResume(userProfile, resume)) return;
+  const resumeVersion = Number(resume.version || 1);
+  if (profileHydration?.userId === userId
+    && profileHydration.resumeId === resume.id
+    && profileHydration.resumeVersion === resumeVersion) return profileHydration.promise;
+
+  const promise = (async () => {
+    try {
+      const file = await resumeService.download(resume);
+      if (!isCurrentDataScope(userId, scopeVersion)) return;
+      const profile = await prepareProfileFromResumeFile({
+        file,
+        title: resume.title,
+        languageCode: resume.language_code,
+        targetRole: resume.target_role || ''
+      });
+      if (!isCurrentDataScope(userId, scopeVersion)) return;
+      const stored = await storePreparedProfile({profile, resume, userId});
+      if (!isCurrentDataScope(userId, scopeVersion)) return;
+      const currentPrimary = currentPrimaryResume();
+      if (stored && profileMatchesResume(userProfile, currentPrimary)) {
+        resumeLibrary?.setOnboardingRequired(false);
+        showToast('Perfil criado a partir do seu currículo.');
+      }
+    } catch (error) {
+      if (isCurrentDataScope(userId, scopeVersion)) resumeLibrary?.showError(error);
+    }
+  })();
+  profileHydration = {userId, resumeId: resume.id, resumeVersion, promise};
+  try {
+    await promise;
+  } finally {
+    if (profileHydration?.promise === promise) profileHydration = null;
+  }
+}
+
+function handleResumeLibraryState({loaded, resumes, userId}) {
+  if (!session || userId !== session.user.id) {
+    resumeLibrary?.setOnboardingRequired(false);
+    return;
+  }
+  if (accountView === 'update-password') return;
+  if (!loaded) return;
+  const primary = resumes.find(resume => resume.is_primary) || resumes[0];
+  if (!primary) {
+    if (accountDialog.open) accountDialog.close();
+    resumeLibrary?.setOnboardingRequired(true);
+    return;
+  }
+  if (profileMatchesResume(userProfile, primary)) {
+    resumeLibrary?.setOnboardingRequired(false);
+    renderProfileAccess();
+    return;
+  }
+  if (accountDialog.open) accountDialog.close();
+  resumeLibrary?.setOnboardingRequired(true);
+  void ensureProfileForResume(primary);
+}
+
+function requireResumeUntilChecked() {
+  if (!session || accountView === 'update-password') return;
+  if (accountDialog.open) accountDialog.close();
+  resumeLibrary?.setOnboardingRequired(true);
 }
 
 function openProfileAnalyzer() {
@@ -370,13 +538,14 @@ function analysisItems(items, emptyMessage) {
 
 function runFitAnalysis(event) {
   event.preventDefault();
-  if (!canUseLegacyProfile()) {
+  const profile = activeProfile();
+  if (!session || !profile) {
     renderProfileAccess();
     return;
   }
   const title = $('#analysisJobTitle').value.trim();
   const description = $('#analysisJobDescription').value.trim();
-  const result = analyzeJobDescription(description);
+  const result = analyzeJobDescription(description, {profile});
   lastAnalysis = {...result, title, description};
   analysisDraft = {title, description};
   userStorage.saveAnalysisDraft(analysisDraft);
@@ -474,12 +643,17 @@ function setSyncState(state, label) {
 }
 
 function switchDataContext(nextSession) {
-  const nextUserId = nextSession?.user?.id || null;
+  const nextAccount = nextSession?.user
+    ? {id: nextSession.user.id, email: nextSession.user.email || ''}
+    : null;
+  const nextUserId = nextAccount?.id || null;
   if (userStorage.activeUserId === nextUserId) return false;
-  const snapshot = userStorage.switchUser(nextUserId);
+  const snapshot = userStorage.switchUser(nextAccount);
   records = snapshot.records;
   outbox = snapshot.outbox;
   analysisDraft = snapshot.analysisDraft;
+  userProfile = snapshot.profile;
+  profileHydration = null;
   lastAnalysis = null;
   $('#analysisJobTitle').value = analysisDraft?.title || '';
   $('#analysisJobDescription').value = analysisDraft?.description || '';
@@ -491,6 +665,7 @@ function switchDataContext(nextSession) {
   dataScopeVersion += 1;
   syncInFlight = false;
   updateResumeOptions([]);
+  renderProfileAccess();
   render();
   return true;
 }
@@ -512,7 +687,10 @@ async function initCloud() {
   cloudState = cloudEnabled ? 'loading' : 'disabled';
   cloudErrorMessage = '';
   renderAccountState();
-  if (!cloudEnabled) return;
+  if (!cloudEnabled) {
+    applySession(null);
+    return;
+  }
   const callbackError = parseAuthCallbackError(location.href);
   if (callbackError) history.replaceState({}, document.title, removeAuthCallbackError(location.href));
   try {
@@ -536,8 +714,11 @@ async function initCloud() {
       renderAccountState();
       window.setTimeout(() => {
         if ((session?.user?.id || null) !== eventUserId) return;
-        resumeLibrary?.handleAuthChange();
-        if (session) void syncFromCloud();
+        if (event !== 'PASSWORD_RECOVERY') resumeLibrary?.handleAuthChange();
+        if (session) {
+          if (event !== 'PASSWORD_RECOVERY') requireResumeUntilChecked();
+          void syncFromCloud();
+        }
         else setSyncState('', 'Local');
       }, 0);
     });
@@ -559,6 +740,7 @@ async function initCloud() {
     applySession(data.session);
     cloudState = 'ready';
     renderAccountState();
+    if (session && accountView !== 'update-password') requireResumeUntilChecked();
     if (callbackError) {
       if (session) showToast(authErrorInfo(callbackError).message);
       else showPasswordResetError(authErrorInfo(callbackError).message, true);
@@ -735,8 +917,9 @@ async function submitAuth(event) {
     authMode = 'signin';
     updateAuthModeUi();
     renderAccountState();
+    requireResumeUntilChecked();
     showToast(submittedMode === 'signup' ? 'Conta criada e conectada.' : 'Conta conectada.');
-    window.setTimeout(() => $('#signedInTitle').focus(), 0);
+    window.setTimeout(() => ($('#resumeDialog').open ? $('#resumeDialogTitle') : $('#signedInTitle')).focus(), 0);
   } catch (error) {
     showAuthServiceError(error);
   } finally {
@@ -866,7 +1049,9 @@ async function updatePassword(event) {
     history.replaceState({}, document.title, location.pathname);
     renderAccountState();
     showToast('Senha atualizada. Sua conta está conectada.');
-    window.setTimeout(() => $('#signedInTitle').focus(), 0);
+    resumeLibrary?.handleAuthChange();
+    requireResumeUntilChecked();
+    window.setTimeout(() => ($('#resumeDialog').open ? $('#resumeDialogTitle') : $('#signedInTitle')).focus(), 0);
   } catch (error) {
     const message = authErrorInfo(error).message;
     if (isExpiredAuthSession(error)) {
@@ -901,24 +1086,67 @@ async function syncFromCloud() {
   syncInFlight = true;
   setSyncState('syncing', 'Sincronizando');
   try {
+    const currentEmail = String(session.user.email || '').trim().toLowerCase();
+    const legacyOwner = userStorage.isLegacyOwnerUser(userId) || currentEmail === legacyProfileOwnerEmail;
+    const legacyRecords = userStorage.legacyRecords();
+    if (!legacyOwner && legacyRecords.length) {
+      const cleanLocal = purgeLegacyLocalState({records, outbox, legacyRecords});
+      records = cleanLocal.records;
+      outbox = cleanLocal.outbox;
+      if (cleanLocal.removedIds.length) {
+        saveLocalRecords();
+        saveOutbox();
+      }
+    }
     const initialFlushSucceeded = await flushOutbox(true);
     if (!isCurrentDataScope(userId, scopeVersion)) return false;
     if (!initialFlushSucceeded && outbox.length) throw new Error('Pending local changes');
     const {data, error} = await client
       .from('job_applications')
-      .select('id,payload,updated_at')
+      .select('id,user_id,payload,updated_at')
       .eq('user_id', userId);
     if (error) throw error;
     if (!isCurrentDataScope(userId, scopeVersion)) return false;
+    let cloudRows = data || [];
+    if (!legacyOwner) {
+      const contaminated = findLegacyContamination({
+        legacyRecords,
+        cloudRows,
+        targetUserId: userId
+      }).filter(match => match.sameId);
+      if (contaminated.length) {
+        const contaminatedIds = new Set(contaminated.map(match => match.id).filter(Boolean));
+        for (const id of contaminatedIds) {
+          const {error: cleanupError} = await client
+            .from('job_applications')
+            .delete()
+            .eq('id', id)
+            .eq('user_id', userId);
+          if (cleanupError) throw cleanupError;
+        }
+        if (!isCurrentDataScope(userId, scopeVersion)) return false;
+        const cleanLocal = purgeLegacyLocalState({
+          records,
+          outbox,
+          legacyRecords: [...contaminatedIds].map(id => ({id}))
+        });
+        records = cleanLocal.records;
+        outbox = cleanLocal.outbox;
+        saveLocalRecords();
+        saveOutbox();
+        cloudRows = cloudRows.filter(row => !contaminatedIds.has(row.id));
+        showToast(`${contaminatedIds.size} ${contaminatedIds.size === 1 ? 'registro de outra conta foi removido' : 'registros de outra conta foram removidos'}.`);
+      }
+    }
     const merged = new Map(records.map(record => [record.id, record]));
-    for (const row of data || []) {
+    for (const row of cloudRows) {
       const cloudRecord = {...row.payload, id: row.id, updatedAt: row.updated_at};
       const local = merged.get(row.id);
       if (!local || new Date(cloudRecord.updatedAt) > new Date(local.updatedAt || 0)) merged.set(row.id, cloudRecord);
     }
     records = [...merged.values()];
     saveLocalRecords();
-    const cloudIds = new Set((data || []).map(row => row.id));
+    const cloudIds = new Set(cloudRows.map(row => row.id));
     const missing = records.filter(record => !cloudIds.has(record.id));
     if (missing.length) {
       for (const record of missing) {
@@ -1110,14 +1338,18 @@ function setupEvents() {
 
 async function init() {
   setupSelects();
+  resumeService = createResumeService({getClient: () => supabase});
   resumeLibrary = createResumeLibrary({
     document,
-    service: createResumeService({getClient: () => supabase}),
+    service: resumeService,
     getSession: () => session,
     getCloudState: () => cloudState,
     openAccount: () => { if (!accountDialog.open) accountDialog.showModal(); },
     showToast,
-    onResumesChanged: updateResumeOptions
+    onResumesChanged: updateResumeOptions,
+    onStateChange: handleResumeLibraryState,
+    prepareProfile: prepareProfileFromResumeFile,
+    onProfileReady: storePreparedProfile
   });
   setupEvents();
   updateAuthModeUi();

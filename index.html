@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
   <div class="app-shell">
@@ -187,9 +187,17 @@
   <dialog id="resumeDialog" class="sheet-dialog resume-dialog" aria-labelledby="resumeDialogTitle">
     <div class="dialog-header">
       <button class="icon-button" id="closeResumeDialog" type="button" aria-label="Fechar currículos">×</button>
-      <div><p class="eyebrow">DOCUMENTOS PRIVADOS</p><h2 id="resumeDialogTitle">Meus currículos</h2></div><span></span>
+      <div><p class="eyebrow">DOCUMENTOS PRIVADOS</p><h2 id="resumeDialogTitle" tabindex="-1">Meus currículos</h2></div><span></span>
     </div>
     <div class="dialog-body resume-dialog-body">
+      <section class="resume-onboarding-intro" id="resumeOnboardingIntro" role="status" aria-live="polite" hidden>
+        <span class="resume-onboarding-step">ÚLTIMA ETAPA</span>
+        <div>
+          <h3>Envie seu currículo para começar</h3>
+          <p>O app lê o PDF no seu aparelho, monta seu perfil profissional e usa esse perfil para avaliar a aderência das vagas. Os dados de outra conta nunca são reutilizados.</p>
+        </div>
+        <button class="text-button resume-onboarding-account" id="resumeOnboardingAccountBtn" type="button">Conta ou sair</button>
+      </section>
       <section class="resume-intro">
         <div class="resume-intro-icon" aria-hidden="true">PDF</div>
         <div>
@@ -261,7 +269,7 @@
           <p>Adicione a primeira versão para baixar quando surgir uma vaga.</p>
         </div>
         <div class="resume-list" id="personalResumeList"></div>
-        <p class="resume-help"><strong>Importante:</strong> trocar o PDF não altera automaticamente o perfil-base usado na análise de aderência.</p>
+        <p class="resume-help"><strong>Perfil personalizado:</strong> o currículo principal é lido no seu aparelho e passa a ser a base da análise de aderência. Ao substituí-lo, o perfil também é atualizado.</p>
       </section>
 
       <input id="resumeReplaceFile" type="file" accept="application/pdf,.pdf" hidden>
@@ -275,19 +283,19 @@
     </div>
     <div class="dialog-body profile-dialog-body">
       <section class="resume-state profile-unavailable" id="profileUnavailableState">
-        <div class="state-icon" aria-hidden="true">LP</div>
-        <h3>Entre para usar o perfil-base</h3>
-        <p id="profileUnavailableMessage">A análise atual pertence a Luiz Paulo e só é liberada na conta dele. Seus PDFs continuam privados e não são interpretados automaticamente.</p>
+        <div class="state-icon" aria-hidden="true">CV</div>
+        <h3>Prepare seu perfil para analisar vagas</h3>
+        <p id="profileUnavailableMessage">Entre e envie seu currículo. O app criará uma base privada para comparar suas experiências com cada vaga.</p>
         <button class="primary-button full" id="profileSignInBtn" type="button">Entrar na conta</button>
       </section>
 
-      <section class="profile-identity" data-profile-owner-content aria-labelledby="profileName" hidden>
-        <span class="profile-avatar" aria-hidden="true">LP</span>
+      <section class="profile-identity" data-profile-content aria-labelledby="profileName" hidden>
+        <span class="profile-avatar" id="profileAvatar" aria-hidden="true">CV</span>
         <div><h3 id="profileName"></h3><p id="profileHeadline"></p></div>
       </section>
-      <div class="profile-facts" id="profileFacts" data-profile-owner-content hidden></div>
+      <div class="profile-facts" id="profileFacts" data-profile-content hidden></div>
 
-      <form id="fitAnalysisForm" class="analysis-form" data-profile-owner-content hidden>
+      <form id="fitAnalysisForm" class="analysis-form" data-profile-content hidden>
         <div class="section-heading compact-heading">
           <div><p class="eyebrow">ANÁLISE LOCAL</p><h2>Compare com uma vaga</h2></div>
           <span class="privacy-badge">Não envia dados</span>
@@ -298,7 +306,7 @@
         <p class="analysis-note">A pontuação é orientativa, avalia cada requisito reconhecido, dá mais peso aos obrigatórios e usa somente as evidências do perfil abaixo.</p>
       </form>
 
-      <section id="analysisResult" class="analysis-result" data-profile-owner-content aria-live="polite" hidden>
+      <section id="analysisResult" class="analysis-result" data-profile-content aria-live="polite" hidden>
         <div class="analysis-score-card" id="analysisScoreCard">
           <div class="analysis-score" id="analysisScore" aria-label="Aderência calculada"></div>
           <div><p class="eyebrow">RESULTADO</p><h3 id="analysisTitle"></h3><p id="analysisSummary"></p></div>
@@ -311,7 +319,7 @@
         <button class="secondary-button full" id="useAnalysisBtn" type="button">Registrar candidatura com este resultado</button>
       </section>
 
-      <details class="profile-details" data-profile-owner-content open hidden>
+      <details class="profile-details" data-profile-content open hidden>
         <summary>Ver o perfil-base usado na análise</summary>
         <div class="profile-summary"><h3>Resumo profissional</h3><p id="profileSummary"></p><small id="profileUpdatedAt"></small></div>
         <div id="profileSkillGroups" class="profile-skill-groups"></div>
@@ -421,6 +429,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

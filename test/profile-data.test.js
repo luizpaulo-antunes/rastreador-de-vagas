@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {analyzeJobDescription} from '../profile-data.js';
+import {SKILL_CATALOG, analyzeJobDescription} from '../profile-data.js';
+import {buildUserProfileFromResumeText} from '../user-profile.js';
+
+const candidateProfile = buildUserProfileFromResumeText(`
+Senior QA Engineer with 10+ years of experience in software quality and test automation.
+Built Selenium WebDriver and Playwright suites with Ruby, HTTParty, Cucumber, BDD, Appium and Robot Framework.
+Planned manual, functional, exploratory, unit, regression, smoke, performance and JMeter testing.
+Validated REST APIs using Postman and managed JSON contracts, integrations and SoapUI services.
+Integrated automated tests into CI/CD, GitHub Actions and Git workflows with pull-request reviews.
+Extensive experience with Agile, Scrum and Kanban teams, using Jira for traceability and collaborating with client teams.
+Investigated logs, debugging, security issues and root causes using monitoring tools.
+Used Java, Kotlin and JavaScript for automated testing and SQL for data validation.
+Completed higher education in Information Technology.
+`);
+
+function analyze(description) {
+  return analyzeJobDescription(description, {profile: candidateProfile});
+}
 
 const completeVacancy = `
 **Responsabilidades:**
@@ -50,9 +67,9 @@ Boa comunicação e habilidade para trabalhar em equipe.
 `;
 
 test('avalia cada requisito e mantém as listas visuais sem duplicatas', () => {
-  const result = analyzeJobDescription(completeVacancy);
-  const withoutInfrastructureGap = analyzeJobDescription(completeVacancy.replace('Experiência com Docker, Kubernetes e OpenShift.', ''));
-  const withoutRubyMatch = analyzeJobDescription(completeVacancy.replace('Experiência prática em automação de testes utilizando Ruby, Cucumber, HTTParty e Selenium.', ''));
+  const result = analyze(completeVacancy);
+  const withoutInfrastructureGap = analyze(completeVacancy.replace('Experiência com Docker, Kubernetes e OpenShift.', ''));
+  const withoutRubyMatch = analyze(completeVacancy.replace('Experiência prática em automação de testes utilizando Ruby, Cucumber, HTTParty e Selenium.', ''));
 
   assert.ok(result.totalRequirementCount >= 30);
   assert.ok(result.evaluatedRequirementCount >= 25);
@@ -73,22 +90,22 @@ Requisitos Obrigatórios:
 Experiência com metodologias ágeis.
 Experiência com Docker.
 `;
-  const baseline = analyzeJobDescription(description);
-  const withoutMatch = analyzeJobDescription(description.replace('Experiência com metodologias ágeis.', ''));
-  const withoutGap = analyzeJobDescription(description.replace('Experiência com Docker.', ''));
+  const baseline = analyze(description);
+  const withoutMatch = analyze(description.replace('Experiência com metodologias ágeis.', ''));
+  const withoutGap = analyze(description.replace('Experiência com Docker.', ''));
 
   assert.ok(withoutMatch.score < baseline.score, `${withoutMatch.score} deveria ser menor que ${baseline.score}`);
   assert.ok(withoutGap.score > baseline.score, `${withoutGap.score} deveria ser maior que ${baseline.score}`);
 });
 
 test('requisitos repetidos são pontuados por ocorrência, mas exibidos uma única vez', () => {
-  const oneGap = analyzeJobDescription(`
+  const oneGap = analyze(`
 Requisitos Obrigatórios:
 5+ anos de QA Automation.
 Experiência com Selenium.
 Experiência com Docker.
 `);
-  const twoGaps = analyzeJobDescription(`
+  const twoGaps = analyze(`
 Requisitos Obrigatórios:
 5+ anos de QA Automation.
 Experiência com Selenium.
@@ -102,7 +119,7 @@ Docker é obrigatório para executar os testes.
 });
 
 test('lacuna obrigatória pesa mais que a mesma lacuna desejável', () => {
-  const requiredGap = analyzeJobDescription(`
+  const requiredGap = analyze(`
 Requisitos Obrigatórios:
 5+ anos de QA Automation.
 Experiência com Selenium.
@@ -110,7 +127,7 @@ Experiência com Docker.
 Requisitos Desejáveis:
 Experiência com Playwright.
 `);
-  const preferredGap = analyzeJobDescription(`
+  const preferredGap = analyze(`
 Requisitos Obrigatórios:
 5+ anos de QA Automation.
 Experiência com Selenium.
@@ -123,7 +140,7 @@ Experiência com Docker.
 });
 
 test('headings com markdown e conteúdo na mesma linha são reconhecidos', () => {
-  const result = analyzeJobDescription(`
+  const result = analyze(`
 **Responsabilidades:** Executar testes funcionais e exploratórios.
 **Requisitos Obrigatórios:** Experiência com Selenium.
 **Requisitos Desejáveis:** Docker.
@@ -135,7 +152,7 @@ test('headings com markdown e conteúdo na mesma linha são reconhecidos', () =>
 });
 
 test('itens não mapeados ficam transparentes e não viram lacunas inventadas', () => {
-  const result = analyzeJobDescription(`
+  const result = analyze(`
 Requisitos Obrigatórios:
 5+ anos de QA Automation.
 Experiência com Selenium.
@@ -155,8 +172,8 @@ Requisitos Obrigatórios:
 Experiência com Selenium.
 Experiência com APIs REST.
 `;
-  const first = analyzeJobDescription(description);
-  const second = analyzeJobDescription(description);
+  const first = analyze(description);
+  const second = analyze(description);
 
   assert.deepEqual(first, second);
   assert.ok(Number.isFinite(first.score));
@@ -164,6 +181,33 @@ Experiência com APIs REST.
 });
 
 test('menos de três itens avaliáveis mantém recomendação de informação insuficiente', () => {
-  const result = analyzeJobDescription('Experiência com Selenium.');
+  const result = analyze('Experiência com Selenium.');
   assert.equal(result.recommendation.title, 'Informação insuficiente');
+});
+
+test('catálogo público é apenas taxonomia neutra e análise exige perfil de currículo', () => {
+  const allowedFields = ['aliases', 'group', 'id', 'label', 'weight'];
+  for (const skill of SKILL_CATALOG) {
+    assert.deepEqual(Object.keys(skill).sort(), allowedFields);
+    assert.ok(Array.isArray(skill.aliases));
+    assert.ok(Number.isFinite(skill.weight));
+  }
+  const result = analyzeJobDescription(`
+Requisitos Obrigatórios:
+5+ anos em QA Automation.
+Experiência com Selenium.
+Experiência com Docker.
+`);
+  assert.equal(result.score, 0);
+  assert.equal(result.evaluatedRequirementCount, 0);
+  assert.equal(result.recommendation.title, 'Informação insuficiente');
+
+  const legacyResult = analyzeJobDescription('Experiência com Selenium.', {
+    profile: {
+      source: 'legacy-curated-profile',
+      schemaVersion: 1,
+      skillCatalog: [{id: 'selenium', label: 'Selenium', group: 'Automação', weight: 1, aliases: ['selenium'], level: 'expert'}],
+    },
+  });
+  assert.equal(legacyResult.evaluatedRequirementCount, 0);
 });

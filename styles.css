@@ -200,6 +200,15 @@ legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1
 .account-section li { margin: 8px 0; line-height: 1.45; }
 .button-stack { display: grid; gap: 9px; }
 .resume-dialog-body { display: grid; gap: 16px; }
+.resume-onboarding-intro { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--accent-border); border-radius: var(--radius-md); background: linear-gradient(145deg, var(--accent-surface), color-mix(in srgb, var(--accent-surface) 38%, var(--surface))); }
+.resume-onboarding-intro[hidden] { display: none; }
+.resume-onboarding-intro h3 { margin: 0; font-size: 20px; }
+.resume-onboarding-intro p { margin: 5px 0 0; color: var(--ink-secondary); font-size: 13px; line-height: 1.55; }
+.resume-onboarding-step { width: fit-content; padding: 5px 9px; border-radius: 999px; color: var(--on-accent); background: var(--accent); font-size: 10px; font-weight: 850; letter-spacing: .08em; }
+.resume-onboarding-account { width: fit-content; padding: 0; }
+.resume-dialog[data-onboarding-required="true"] #closeResumeDialog { visibility: hidden; pointer-events: none; }
+.resume-dialog[data-onboarding-required="true"] .resume-library-heading { display: none; }
+.resume-dialog[data-onboarding-required="true"] .resume-empty { display: none; }
 .resume-intro { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--accent-border); border-radius: var(--radius-md); background: var(--accent-surface); }
 .resume-intro-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; color: var(--on-accent); background: var(--accent); font-size: 11px; font-weight: 850; letter-spacing: .04em; }
 .resume-intro h3 { margin: 0; font-size: 17px; }

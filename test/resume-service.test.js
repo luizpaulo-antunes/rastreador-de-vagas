@@ -277,3 +277,21 @@ test('download retorna o blob privado e remove apaga arquivo antes dos metadados
     [['id', resumeId], ['user_id', userId]]
   );
 });
+
+test('remove conclui a limpeza dos metadados quando o PDF já não existe no Storage', async () => {
+  const resume = {id: resumeId, storage_path: storagePath};
+  const missingFile = Object.assign(new Error('Object not found'), {status: 404, code: 'not_found'});
+  const {client, calls} = createSupabaseMock({
+    database: [{data: null, error: null}],
+    remove: [{data: null, error: missingFile}]
+  });
+  const service = createResumeService({getClient: () => client});
+
+  await service.remove({userId, resume});
+
+  assert.ok(step(calls.database[0], 'delete'));
+  assert.deepEqual(
+    calls.database[0].steps.filter(item => item.method === 'eq').map(item => item.args),
+    [['id', resumeId], ['user_id', userId]]
+  );
+});

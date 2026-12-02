@@ -8,7 +8,7 @@ import {
   sortResumes,
   titleFromFilename,
   validateResumeFile
-} from './resume-utils.js?v=10';
+} from './resume-utils.js?v=11';
 
 function triggerBlobDownload(document, blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -40,6 +40,9 @@ export function createResumeLibrary({
   openAccount,
   showToast,
   onResumesChanged = () => {},
+  onStateChange = () => {},
+  prepareProfile = async () => null,
+  onProfileReady = async () => {},
   confirmAction = message => globalThis.confirm(message)
 }) {
   const $ = selector => document.querySelector(selector);
@@ -55,6 +58,8 @@ export function createResumeLibrary({
   let requestGeneration = 0;
   let formOpen = false;
   let actionFocus = null;
+  let loaded = false;
+  let onboardingRequired = false;
 
   function online() { return navigator.onLine; }
   function session() { return getSession?.() || null; }
@@ -82,7 +87,9 @@ export function createResumeLibrary({
   }
 
   function notifyResumeOptions() {
-    onResumesChanged(sortResumes(resumes.filter(item => item.is_ready !== false)));
+    const readyResumes = sortResumes(resumes.filter(item => item.is_ready !== false));
+    onResumesChanged(readyResumes);
+    onStateChange({loaded, resumes: readyResumes, userId: currentUserId});
   }
 
   function createResumeCard(resume) {
@@ -187,6 +194,10 @@ export function createResumeLibrary({
       $('#resumeRetryBtn').hidden = state === 'offline';
     }
     const showLibrary = !$('#resumeLibraryState').hidden;
+    dialog.dataset.onboardingRequired = String(onboardingRequired);
+    $('#resumeOnboardingIntro').hidden = !onboardingRequired;
+    $('#resumeDialogTitle').textContent = onboardingRequired ? 'Configure seu perfil' : 'Meus currículos';
+    $('#closeResumeDialog').disabled = onboardingRequired;
     if (showLibrary) {
       const offline = !online();
       $('#resumeLibraryState').setAttribute('aria-busy', String(Boolean(busyAction) || loading));
@@ -196,6 +207,7 @@ export function createResumeLibrary({
       form.hidden = !formOpen;
       for (const control of form.elements) control.disabled = Boolean(busyAction) || offline;
       $('#resumeCancelUploadBtn').disabled = Boolean(busyAction);
+      $('#resumeCancelUploadBtn').hidden = onboardingRequired;
       $('#resumeUploadSubmit').textContent = busyAction === 'upload' ? 'Enviando…' : 'Enviar PDF';
       renderList();
     }
@@ -215,6 +227,7 @@ export function createResumeLibrary({
     requestGeneration += 1;
     resumes = [];
     loading = false;
+    loaded = false;
     loadError = '';
     busyAction = '';
     resetUploadForm();
@@ -238,9 +251,10 @@ export function createResumeLibrary({
     loadError = '';
     render();
     try {
-      const loaded = await service.list(userId);
+      const loadedResumes = await service.list(userId);
       if (generation !== requestGeneration || session()?.user?.id !== userId) return;
-      resumes = sortResumes(loaded);
+      resumes = sortResumes(loadedResumes);
+      loaded = true;
       notifyResumeOptions();
       if (announce) setStatus(`${resumes.length} ${resumes.length === 1 ? 'currículo carregado' : 'currículos carregados'}.`);
     } catch (error) {
@@ -305,16 +319,23 @@ export function createResumeLibrary({
     let refreshAfterCleanup = false;
     render();
     try {
+      const willBePrimary = !resumes.some(item => item.is_ready !== false);
+      const preparedProfile = willBePrimary
+        ? await prepareProfile({file, title, languageCode: $('#resumeLanguage').value, targetRole, userId})
+        : null;
+      if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       const created = await service.create({
         userId,
         file,
         title,
         languageCode: $('#resumeLanguage').value,
         targetRole,
-        isPrimary: !resumes.some(item => item.is_ready !== false)
+        isPrimary: willBePrimary
       });
       if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       resumes = sortResumes([created, ...resumes]);
+      if (preparedProfile) await onProfileReady({profile: preparedProfile, resume: created, userId});
+      if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       notifyResumeOptions();
       resetUploadForm();
       showToast('Currículo enviado com segurança.');
@@ -347,9 +368,15 @@ export function createResumeLibrary({
     clearActionError();
     render();
     try {
+      const preparedProfile = resume.is_primary
+        ? await prepareProfile({file, title: resume.title, languageCode: resume.language_code, targetRole: resume.target_role || '', userId})
+        : null;
+      if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       const updated = await service.replace({userId, resume, file});
       if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       resumes = sortResumes(resumes.map(item => item.id === updated.id ? updated : item));
+      if (preparedProfile) await onProfileReady({profile: preparedProfile, resume: updated, userId});
+      if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       notifyResumeOptions();
       showToast('PDF substituído.');
       setStatus(`Currículo ${updated.title} atualizado para a versão ${updated.version}.`);
@@ -466,7 +493,11 @@ export function createResumeLibrary({
 
   function setupEvents() {
     $('#closeResumeDialog').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', event => {
+      if (onboardingRequired) event.preventDefault();
+    });
     $('#resumeSignInBtn').addEventListener('click', () => { dialog.close(); openAccount(); });
+    $('#resumeOnboardingAccountBtn').addEventListener('click', openAccount);
     $('#resumeRetryBtn').addEventListener('click', () => refresh({announce: true}));
     $('#addResumeBtn').addEventListener('click', openUploadForm);
     $('#resumeCancelUploadBtn').addEventListener('click', () => { resetUploadForm(); render(); $('#addResumeBtn').focus(); });
@@ -488,11 +519,20 @@ export function createResumeLibrary({
   render();
 
   return {
-    open() {
+    open({onboarding = false} = {}) {
       syncUserContext();
+      if (onboarding) onboardingRequired = true;
       if (!dialog.open) dialog.showModal();
       render();
       if (session() && !loading && !busyAction) void refresh();
+    },
+    setOnboardingRequired(required) {
+      const wasRequired = onboardingRequired;
+      onboardingRequired = Boolean(required);
+      if (onboardingRequired && loaded && resumes.length === 0 && !formOpen) formOpen = true;
+      render();
+      if (onboardingRequired && !dialog.open) dialog.showModal();
+      if (wasRequired && !onboardingRequired && dialog.open) dialog.close();
     },
     handleAuthChange({refresh: shouldRefresh = true} = {}) {
       syncUserContext();
@@ -504,6 +544,7 @@ export function createResumeLibrary({
       else render();
     },
     refresh,
+    showError(error) { showActionError(error); render(); },
     getResumes() { return [...resumes]; }
   };
 }
