@@ -1,4 +1,4 @@
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=13';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=14';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -7,15 +7,15 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=13';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=13';
-import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=13';
-import {createUserStorage} from './user-storage.js?v=13';
-import {createResumeService} from './resume-service.js?v=13';
-import {createResumeLibrary} from './resume-library.js?v=13';
-import {createProfileService} from './profile-service.js?v=13';
-import {resumeLanguageLabel} from './resume-utils.js?v=13';
-import {extractPdfText} from './resume-pdf.js?v=13';
+} from './auth-utils.js?v=14';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=14';
+import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=14';
+import {createUserStorage} from './user-storage.js?v=14';
+import {createResumeService} from './resume-service.js?v=14';
+import {createResumeLibrary} from './resume-library.js?v=14';
+import {createProfileService} from './profile-service.js?v=14';
+import {resumeLanguageLabel} from './resume-utils.js?v=14';
+import {extractPdfText} from './resume-pdf.js?v=14';
 import {
   buildUserProfileFromResumeText,
   masterProfileHasResume,
@@ -23,8 +23,8 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=13';
-import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=13';
+} from './user-profile.js?v=14';
+import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=14';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -653,8 +653,16 @@ function handleResumeLibraryState({loaded, resumes, userId}) {
     return;
   }
   if (accountView === 'update-password') return;
-  if (!loaded) return;
+  if (!loaded) {
+    // The library starts with an empty in-memory array. That is a loading
+    // state, not proof that this account has no resumes.
+    resumeLibrary?.setOnboardingRequired(false);
+    return;
+  }
   authoritativeResumeState = {userId, resumes: [...resumes]};
+  // A confirmed existing document is enough to complete onboarding, even if
+  // the optional profile snapshot is still loading from another device.
+  if (resumes.length) resumeLibrary?.setOnboardingRequired(false);
   if (profileCloudStatus === 'loading') {
     pendingResumeLibraryState = {loaded, resumes, userId};
     return;
@@ -672,20 +680,11 @@ function handleResumeLibraryState({loaded, resumes, userId}) {
   if (reconciled !== userProfile) void queueProfileWrite(() => persistMasterProfile(reconciled, userId));
   else if (profileSyncPending) void queueProfileWrite(() => syncProfileNow({userId, profile: reconciled}));
   const missing = resumes.filter(resume => !masterProfileHasResume(reconciled, resume));
-  if (reconciled) {
-    resumeLibrary?.setOnboardingRequired(false);
-    renderProfileAccess();
-  } else {
-    if (accountDialog.open) accountDialog.close();
-    resumeLibrary?.setOnboardingRequired(true);
-  }
+  // Existing PDFs complete onboarding. Profile extraction/hydration can
+  // continue in the background and must never reopen the mandatory dialog.
+  resumeLibrary?.setOnboardingRequired(false);
+  if (reconciled) renderProfileAccess();
   if (missing.length) void ensureProfilesForResumes(missing);
-}
-
-function requireResumeUntilChecked() {
-  if (!session || accountView === 'update-password') return;
-  if (accountDialog.open) accountDialog.close();
-  resumeLibrary?.setOnboardingRequired(true);
 }
 
 function openProfileAnalyzer() {
@@ -925,10 +924,7 @@ async function initCloud() {
       window.setTimeout(() => {
         if ((session?.user?.id || null) !== eventUserId) return;
         if (event !== 'PASSWORD_RECOVERY') resumeLibrary?.handleAuthChange();
-        if (session) {
-          if (event !== 'PASSWORD_RECOVERY') requireResumeUntilChecked();
-          void syncFromCloud();
-        }
+        if (session) void syncFromCloud();
         else setSyncState('', 'Local');
       }, 0);
     });
@@ -950,7 +946,6 @@ async function initCloud() {
     applySession(data.session);
     cloudState = 'ready';
     renderAccountState();
-    if (session && accountView !== 'update-password') requireResumeUntilChecked();
     if (callbackError) {
       if (session) showToast(authErrorInfo(callbackError).message);
       else showPasswordResetError(authErrorInfo(callbackError).message, true);
@@ -1127,7 +1122,6 @@ async function submitAuth(event) {
     authMode = 'signin';
     updateAuthModeUi();
     renderAccountState();
-    requireResumeUntilChecked();
     showToast(submittedMode === 'signup' ? 'Conta criada e conectada.' : 'Conta conectada.');
     window.setTimeout(() => ($('#resumeDialog').open ? $('#resumeDialogTitle') : $('#signedInTitle')).focus(), 0);
   } catch (error) {
@@ -1260,7 +1254,6 @@ async function updatePassword(event) {
     renderAccountState();
     showToast('Senha atualizada. Sua conta está conectada.');
     resumeLibrary?.handleAuthChange();
-    requireResumeUntilChecked();
     window.setTimeout(() => ($('#resumeDialog').open ? $('#resumeDialogTitle') : $('#signedInTitle')).focus(), 0);
   } catch (error) {
     const message = authErrorInfo(error).message;

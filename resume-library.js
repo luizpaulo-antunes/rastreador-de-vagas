@@ -12,7 +12,7 @@ import {
   sortResumes,
   updateResumeMetadataEntry,
   validateResumeFile
-} from './resume-utils.js?v=13';
+} from './resume-utils.js?v=14';
 
 function triggerBlobDownload(document, blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -327,6 +327,7 @@ export function createResumeLibrary({
   function syncUserContext() {
     const nextUserId = session()?.user?.id || null;
     if (nextUserId === currentUserId) return false;
+    const inheritedRequiredDialog = onboardingRequired && dialog.open;
     currentUserId = nextUserId;
     requestGeneration += 1;
     resumes = [];
@@ -334,6 +335,11 @@ export function createResumeLibrary({
     loaded = false;
     loadError = '';
     busyAction = '';
+    // Onboarding belongs to the account whose library has already been
+    // checked. Never carry a required dialog into another account or show it
+    // while the new account is still loading.
+    onboardingRequired = false;
+    if (inheritedRequiredDialog) dialog.close();
     resetUploadForm();
     replaceFile.value = '';
     notifyResumeOptions();
@@ -737,14 +743,16 @@ export function createResumeLibrary({
   return {
     open({onboarding = false} = {}) {
       syncUserContext();
-      if (onboarding) onboardingRequired = true;
+      if (onboarding) onboardingRequired = loaded && resumes.length === 0;
       if (!dialog.open) dialog.showModal();
       render();
       if (session() && !loading && !busyAction) void refresh();
     },
     setOnboardingRequired(required) {
       const wasRequired = onboardingRequired;
-      onboardingRequired = Boolean(required);
+      // A transient empty in-memory list is not an empty account. Only the
+      // successful, completed list request may make onboarding mandatory.
+      onboardingRequired = Boolean(required) && loaded && resumes.length === 0;
       if (onboardingRequired && loaded && resumes.length === 0 && !formOpen) formOpen = true;
       render();
       if (onboardingRequired && !dialog.open) dialog.showModal();
@@ -756,7 +764,9 @@ export function createResumeLibrary({
       if (shouldRefresh && session() && !loading && !busyAction) void refresh();
     },
     handleConnectivityChange() {
-      if (online() && session() && dialog.open && !loading && !busyAction) void refresh();
+      // Re-check in the background after reconnecting even when the library is
+      // closed. This is what resolves onboarding for a session started offline.
+      if (online() && session() && !loading && !busyAction) void refresh();
       else render();
     },
     refresh,

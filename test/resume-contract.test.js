@@ -164,46 +164,46 @@ test('cada conta usa somente o perfil criado do próprio currículo', () => {
   assert.match(appSource, /profileCloudStatus === 'loading'/);
 });
 
-test('app shell e imports usam somente os módulos da versão 13', () => {
-  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v13["'];/);
+test('app shell e imports usam somente os módulos da versão 14', () => {
+  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v14["'];/);
 
   for (const asset of [
-    './styles.css?v=13',
-    './app.js?v=13',
-    './profile-data.js?v=13',
-    './auth-utils.js?v=13',
-    './job-metrics.js?v=13',
-    './job-pipeline.js?v=13',
-    './resume-utils.js?v=13',
-    './resume-service.js?v=13',
-    './resume-library.js?v=13',
-    './profile-service.js?v=13',
-    './user-storage.js?v=13',
-    './resume-pdf.js?v=13',
-    './user-profile.js?v=13',
-    './account-isolation.js?v=13'
+    './styles.css?v=14',
+    './app.js?v=14',
+    './profile-data.js?v=14',
+    './auth-utils.js?v=14',
+    './job-metrics.js?v=14',
+    './job-pipeline.js?v=14',
+    './resume-utils.js?v=14',
+    './resume-service.js?v=14',
+    './resume-library.js?v=14',
+    './profile-service.js?v=14',
+    './user-storage.js?v=14',
+    './resume-pdf.js?v=14',
+    './user-profile.js?v=14',
+    './account-isolation.js?v=14'
   ]) {
-    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v13`);
+    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v14`);
   }
 
   for (const modulePath of [
-    './profile-data.js?v=13',
-    './auth-utils.js?v=13',
-    './job-metrics.js?v=13',
-    './job-pipeline.js?v=13',
-    './resume-service.js?v=13',
-    './resume-library.js?v=13',
-    './profile-service.js?v=13',
-    './user-storage.js?v=13',
-    './resume-pdf.js?v=13',
-    './user-profile.js?v=13',
-    './account-isolation.js?v=13'
+    './profile-data.js?v=14',
+    './auth-utils.js?v=14',
+    './job-metrics.js?v=14',
+    './job-pipeline.js?v=14',
+    './resume-service.js?v=14',
+    './resume-library.js?v=14',
+    './profile-service.js?v=14',
+    './user-storage.js?v=14',
+    './resume-pdf.js?v=14',
+    './user-profile.js?v=14',
+    './account-isolation.js?v=14'
   ]) {
-    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v13`);
+    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v14`);
   }
 
-  assert.ok(indexHtml.includes('styles.css?v=13'));
-  assert.ok(indexHtml.includes('app.js?v=13'));
+  assert.ok(indexHtml.includes('styles.css?v=14'));
+  assert.ok(indexHtml.includes('app.js?v=14'));
   assert.doesNotMatch(`${indexHtml}\n${appSource}\n${serviceWorkerSource}`, /\?v=[0-9]\b/);
 });
 
