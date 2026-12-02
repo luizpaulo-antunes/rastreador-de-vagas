@@ -1,10 +1,10 @@
-const CACHE_NAME = 'minhas-vagas-v6';
+const CACHE_NAME = 'minhas-vagas-v7';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=6',
-  './app.js?v=6',
-  './profile-data.js?v=6',
+  './styles.css?v=7',
+  './app.js?v=7',
+  './profile-data.js?v=7',
   './config.js',
   './manifest.webmanifest',
   './icons/icon.svg',

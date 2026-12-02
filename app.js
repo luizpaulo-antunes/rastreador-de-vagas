@@ -1,4 +1,4 @@
-import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=6';
+import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=7';
 
 const STORAGE_KEY = 'minhasVagas.records.v2';
 const OUTBOX_KEY = 'minhasVagas.outbox.v2';
@@ -312,7 +312,7 @@ function runFitAnalysis(event) {
   event.preventDefault();
   const title = $('#analysisJobTitle').value.trim();
   const description = $('#analysisJobDescription').value.trim();
-  const result = analyzeJobDescription(`${title}\n${description}`);
+  const result = analyzeJobDescription(description);
   lastAnalysis = {...result, title, description};
   localStorage.setItem(ANALYSIS_DRAFT_KEY, JSON.stringify({title, description}));
 
@@ -321,7 +321,9 @@ function runFitAnalysis(event) {
   $('#analysisScore').dataset.score = `${result.score}%`;
   $('#analysisScore').setAttribute('aria-label', `Aderência calculada: ${result.score}%`);
   $('#analysisTitle').textContent = result.recommendation.title;
-  $('#analysisSummary').textContent = `${result.recommendation.text} ${result.detectedCount} requisitos foram identificados no texto.`;
+  const coverage = `${result.evaluatedRequirementCount} de ${result.totalRequirementCount} itens da vaga puderam ser comparados com o perfil.`;
+  const unmapped = result.unmappedRequirementCount ? ` ${result.unmappedRequirementCount} não ${result.unmappedRequirementCount === 1 ? 'foi mapeado' : 'foram mapeados'} automaticamente e não ${result.unmappedRequirementCount === 1 ? 'entrou' : 'entraram'} na nota.` : '';
+  $('#analysisSummary').textContent = `${result.recommendation.text} ${coverage}${unmapped}`;
   const scoreCard = $('#analysisScoreCard');
   scoreCard.classList.remove('success', 'accent', 'warning', 'danger', 'neutral');
   scoreCard.classList.add(result.recommendation.tone);
@@ -697,7 +699,7 @@ async function init() {
   if (location.hash === '#aderencia') openProfileAnalyzer();
   $('#offlineBanner').hidden = navigator.onLine;
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    try { await navigator.serviceWorker.register('./sw.js'); } catch { /* PWA still works online */ }
+    try { await navigator.serviceWorker.register('./sw.js', {updateViaCache: 'none'}); } catch { /* PWA still works online */ }
   }
   await initCloud();
 }

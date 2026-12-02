@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {analyzeJobDescription} from '../profile-data.js';
+
+const completeVacancy = `
+**Responsabilidades:**
+
+Planejar, estruturar e executar estratégias, cenários e ciclos de testes de software.
+Desenvolver, implementar e manter testes automatizados, integrando-os aos pipelines de CI/CD.
+Executar testes funcionais, unitários, de integração, regressão, performance e carga.
+Atuar na automação de testes de APIs e aplicações mobile.
+Identificar, documentar, classificar e acompanhar defeitos, vulnerabilidades e inconsistências.
+Realizar testes de compatibilidade em diferentes dispositivos e versões dos sistemas Android e iOS.
+Avaliar aspectos de usabilidade, acessibilidade, segurança e desempenho das aplicações.
+Analisar logs, realizar debugging e apoiar a identificação da causa raiz de problemas.
+Validar integrações com APIs, SDKs de terceiros e serviços externos.
+Participar de revisões técnicas, processos de Pull Request e cerimônias ágeis.
+
+Requisitos Obrigatórios
+
+Ensino superior completo ou em andamento em Tecnologia da Informação, Ciência da Computação, Engenharia de Software ou áreas correlatas.
+Mínimo de 5 anos de experiência como Analista de Qualidade ou Analista de Testes.
+Experiência sólida em planejamento, elaboração e execução de testes de software.
+Experiência prática em automação de testes utilizando Ruby, Cucumber, HTTParty e Selenium.
+Experiência com testes de performance utilizando JMeter e K6.
+Experiência com Postman para testes e validação de APIs.
+Conhecimento e experiência na aplicação de Behavior Driven Development (BDD).
+Experiência com GitHub, controle de versionamento e processos de Pull Request.
+Conhecimento de processos de Integração Contínua e Entrega Contínua (CI/CD).
+Conhecimento de metodologias ágeis e práticas de desenvolvimento de software.
+
+Requisitos Desejáveis
+
+Conhecimento de Maestro, Appium, Playwright, JUnit, Robot Framework, REST-assured, Arquillian, Espresso, XCUITest e Detox.
+Conhecimento em testes de performance mobile, utilizando Xcode Instruments, Android Studio Profiler ou ferramentas de APM.
+Conhecimento em testes de usabilidade e acessibilidade, incluindo diretrizes WCAG.
+Conhecimento em testes de segurança mobile, OWASP Mobile Top 10 e ferramentas SAST e DAST.
+Experiência na validação de APIs RESTful e GraphQL.
+Conhecimento em bancos de dados DB2 e NoSQL.
+Experiência com Docker, Kubernetes e OpenShift.
+Conhecimento em bancos de dados Redis e Oracle.
+Conhecimento em Java, Kotlin, Swift, Python, JavaScript e COBOL.
+
+Habilidades:
+
+Perfil analítico, investigativo e orientado à qualidade.
+Autonomia e senso de responsabilidade na condução das atividades.
+Boa comunicação e habilidade para trabalhar em equipe.
+`;
+
+test('avalia cada requisito e mantém as listas visuais sem duplicatas', () => {
+  const result = analyzeJobDescription(completeVacancy);
+  const withoutInfrastructureGap = analyzeJobDescription(completeVacancy.replace('Experiência com Docker, Kubernetes e OpenShift.', ''));
+  const withoutRubyMatch = analyzeJobDescription(completeVacancy.replace('Experiência prática em automação de testes utilizando Ruby, Cucumber, HTTParty e Selenium.', ''));
+
+  assert.ok(result.totalRequirementCount >= 30);
+  assert.ok(result.evaluatedRequirementCount >= 25);
+  assert.ok(result.unmappedRequirementCount >= 0);
+  assert.ok(result.scoredSignalCount > result.matches.length + result.partials.length + result.gaps.length);
+  assert.equal(result.matches.filter(item => item.id === 'qa').length, 1);
+  assert.ok(result.gaps.some(item => item.id === 'docker'));
+  assert.ok(result.gaps.some(item => item.id === 'k6'));
+  assert.ok(result.gaps.some(item => item.id === 'graphql'));
+  assert.ok(withoutInfrastructureGap.score > result.score);
+  assert.ok(withoutRubyMatch.score < result.score);
+});
+
+test('remover um requisito atendido reduz a nota e remover uma lacuna aumenta a nota', () => {
+ const description = `
+Requisitos Obrigatórios:
+5+ anos de experiência em QA Automation.
+Experiência com metodologias ágeis.
+Experiência com Docker.
+`;
+  const baseline = analyzeJobDescription(description);
+  const withoutMatch = analyzeJobDescription(description.replace('Experiência com metodologias ágeis.', ''));
+  const withoutGap = analyzeJobDescription(description.replace('Experiência com Docker.', ''));
+
+  assert.ok(withoutMatch.score < baseline.score, `${withoutMatch.score} deveria ser menor que ${baseline.score}`);
+  assert.ok(withoutGap.score > baseline.score, `${withoutGap.score} deveria ser maior que ${baseline.score}`);
+});
+
+test('requisitos repetidos são pontuados por ocorrência, mas exibidos uma única vez', () => {
+  const oneGap = analyzeJobDescription(`
+Requisitos Obrigatórios:
+5+ anos de QA Automation.
+Experiência com Selenium.
+Experiência com Docker.
+`);
+  const twoGaps = analyzeJobDescription(`
+Requisitos Obrigatórios:
+5+ anos de QA Automation.
+Experiência com Selenium.
+Experiência com Docker.
+Docker é obrigatório para executar os testes.
+`);
+
+  assert.ok(twoGaps.score < oneGap.score);
+  assert.equal(twoGaps.gaps.filter(item => item.id === 'docker').length, 1);
+  assert.equal(twoGaps.evaluatedRequirementCount, oneGap.evaluatedRequirementCount + 1);
+});
+
+test('lacuna obrigatória pesa mais que a mesma lacuna desejável', () => {
+  const requiredGap = analyzeJobDescription(`
+Requisitos Obrigatórios:
+5+ anos de QA Automation.
+Experiência com Selenium.
+Experiência com Docker.
+Requisitos Desejáveis:
+Experiência com Playwright.
+`);
+  const preferredGap = analyzeJobDescription(`
+Requisitos Obrigatórios:
+5+ anos de QA Automation.
+Experiência com Selenium.
+Experiência com Playwright.
+Requisitos Desejáveis:
+Experiência com Docker.
+`);
+
+  assert.ok(requiredGap.score < preferredGap.score, `${requiredGap.score} deveria ser menor que ${preferredGap.score}`);
+});
+
+test('headings com markdown e conteúdo na mesma linha são reconhecidos', () => {
+  const result = analyzeJobDescription(`
+**Responsabilidades:** Executar testes funcionais e exploratórios.
+**Requisitos Obrigatórios:** Experiência com Selenium.
+**Requisitos Desejáveis:** Docker.
+**Habilidades:** Boa comunicação e trabalho em equipe.
+`);
+
+  assert.equal(result.totalRequirementCount, 4);
+  assert.equal(result.evaluatedRequirementCount, 4);
+});
+
+test('itens não mapeados ficam transparentes e não viram lacunas inventadas', () => {
+  const result = analyzeJobDescription(`
+Requisitos Obrigatórios:
+5+ anos de QA Automation.
+Experiência com Selenium.
+Conhecimento da ferramenta proprietária ZetaQuark.
+`);
+
+  assert.equal(result.totalRequirementCount, 3);
+  assert.equal(result.evaluatedRequirementCount, 2);
+  assert.equal(result.unmappedRequirementCount, 1);
+  assert.ok(!result.gaps.some(item => item.label.includes('ZetaQuark')));
+});
+
+test('resultado é determinístico e senioridade acima de 15 anos não gera valor inválido', () => {
+  const description = `
+Requisitos Obrigatórios:
+20+ anos de experiência em QA Automation.
+Experiência com Selenium.
+Experiência com APIs REST.
+`;
+  const first = analyzeJobDescription(description);
+  const second = analyzeJobDescription(description);
+
+  assert.deepEqual(first, second);
+  assert.ok(Number.isFinite(first.score));
+  assert.ok(first.gaps.some(item => item.id === 'seniority'));
+});
+
+test('menos de três itens avaliáveis mantém recomendação de informação insuficiente', () => {
+  const result = analyzeJobDescription('Experiência com Selenium.');
+  assert.equal(result.recommendation.title, 'Informação insuficiente');
+});
