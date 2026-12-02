@@ -114,6 +114,11 @@ main { width: min(1240px, 100%); margin: 0 auto; padding: 24px 16px calc(112px +
 input, select, textarea { width: 100%; min-height: 48px; padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); outline: 0; color: var(--ink); background: var(--surface-raised); }
 textarea { resize: vertical; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 2px; }
+input[aria-invalid="true"] { border-color: var(--danger); }
+input[aria-invalid="true"]:focus-visible { outline-color: color-mix(in srgb, var(--danger) 38%, transparent); }
+.field-error, .field-hint { display: block; font-size: 11px; font-weight: 650; line-height: 1.4; }
+.field-error { color: var(--danger); }
+.field-hint { color: var(--ink-secondary); }
 .text-button { min-height: 44px; padding: 8px 10px; border: 0; color: var(--accent); background: transparent; font-weight: 700; cursor: pointer; }
 .text-button.strong { font-weight: 800; }
 
@@ -162,6 +167,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .primary-button:hover { background: var(--accent-strong); }
 .secondary-button { border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
 .danger-button { width: 100%; margin-top: 16px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line)); color: var(--danger); background: var(--danger-surface); }
+button:disabled { opacity: .58; cursor: not-allowed; transform: none !important; }
+.primary-button:disabled:hover { background: var(--accent); }
+.button-spinner { width: 17px; height: 17px; border: 2px solid color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); border-radius: 50%; animation: auth-spin .8s linear infinite; }
 .full { width: 100%; }
 .danger-text { color: var(--danger); }
 
@@ -183,6 +191,7 @@ legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1
 .account-section { text-align: center; }
 .account-section h3 { margin: 14px 0 7px; font-size: 19px; }
 .account-section p { margin: 0 auto 18px; color: var(--ink-secondary); font-size: 14px; line-height: 1.5; }
+.account-section p, .account-section small { overflow-wrap: anywhere; }
 .account-section label { margin-bottom: 12px; text-align: start; }
 .account-section.compact { text-align: start; }
 .account-section.compact h3 { margin-top: 0; }

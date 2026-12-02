@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <div class="app-shell">
@@ -279,10 +279,10 @@
     </div>
   </dialog>
 
-  <dialog id="accountDialog" class="sheet-dialog account-dialog">
+  <dialog id="accountDialog" class="sheet-dialog account-dialog" aria-labelledby="accountDialogTitle">
     <div class="dialog-header">
       <button class="icon-button" id="closeAccountDialog" type="button" aria-label="Fechar">×</button>
-      <div><p class="eyebrow">CONTA</p><h2>Sincronização</h2></div><span></span>
+      <div><p class="eyebrow">CONTA</p><h2 id="accountDialogTitle">Sincronização</h2></div><span></span>
     </div>
     <div class="dialog-body">
       <section id="setupState" class="account-section">
@@ -299,47 +299,69 @@
           </ol>
         </details>
       </section>
-      <section id="authLoadingState" class="account-section" hidden>
+      <section id="authLoadingState" class="account-section" role="status" aria-live="polite" aria-atomic="true" hidden>
         <div class="state-icon auth-loading-icon" aria-hidden="true">&#8635;</div>
         <h3 id="authLoadingTitle">Conectando à conta</h3>
         <p id="authLoadingDescription">Aguarde um instante enquanto preparamos o acesso seguro.</p>
         <button class="secondary-button full" id="retryCloudBtn" type="button" hidden>Tentar novamente</button>
       </section>
-      <form id="authForm" class="account-section" hidden>
+      <form id="authForm" class="account-section" aria-labelledby="authTitle" novalidate hidden>
         <h3 id="authTitle">Entrar</h3>
         <p id="authDescription">Use a mesma conta em todos os aparelhos.</p>
-        <label>E-mail<input id="authEmail" type="email" required autocomplete="email" inputmode="email"></label>
-        <label>Senha<input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
-        <p class="form-error" id="authError" role="alert" hidden></p>
-        <button class="primary-button full" id="authSubmit" type="submit">Entrar</button>
+        <label for="authEmail">
+          <span>E-mail</span>
+          <input id="authEmail" type="email" required autocomplete="email" inputmode="email" aria-describedby="authEmailError authError">
+          <small class="field-error" id="authEmailError" hidden></small>
+        </label>
+        <label for="authPassword">
+          <span>Senha</span>
+          <input id="authPassword" type="password" required minlength="6" autocomplete="current-password" aria-describedby="authPasswordHint authPasswordError authError">
+          <small class="field-hint" id="authPasswordHint" hidden>Use pelo menos 6 caracteres.</small>
+          <small class="field-error" id="authPasswordError" hidden></small>
+        </label>
+        <p class="form-error" id="authError" role="alert" aria-live="assertive" aria-atomic="true" hidden></p>
+        <button class="primary-button full" id="authSubmit" type="submit">
+          <span class="button-spinner" id="authSubmitSpinner" aria-hidden="true" hidden></span>
+          <span id="authSubmitLabel">Entrar</span>
+        </button>
         <button class="text-button full" id="forgotPasswordBtn" type="button">Esqueci minha senha</button>
         <button class="text-button full" id="toggleAuthMode" type="button">Criar uma conta</button>
       </form>
-      <form id="passwordResetRequestForm" class="account-section" hidden>
+      <section id="signupSuccessState" class="account-section" role="status" aria-live="polite" aria-atomic="true" hidden>
+        <div class="state-icon success" aria-hidden="true">✓</div>
+        <h3 id="signupSuccessTitle" tabindex="-1">Cadastro recebido</h3>
+        <p id="signupSuccessMessage"></p>
+        <button class="primary-button full" id="signupSuccessSignInBtn" type="button" aria-describedby="signupSuccessMessage">Ir para entrar</button>
+      </section>
+      <form id="passwordResetRequestForm" class="account-section" novalidate hidden>
         <div class="state-icon" aria-hidden="true">&#9993;</div>
         <h3>Recuperar senha</h3>
         <p>Enviaremos um link seguro para você criar uma nova senha.</p>
-        <label>E-mail<input id="passwordResetEmail" type="email" required autocomplete="email" inputmode="email"></label>
-        <p class="form-success" id="passwordResetSuccess" role="status" hidden></p>
-        <p class="form-error" id="passwordResetError" role="alert" hidden></p>
+        <label for="passwordResetEmail">
+          <span>E-mail</span>
+          <input id="passwordResetEmail" type="email" required autocomplete="email" inputmode="email" aria-describedby="passwordResetSuccess passwordResetError">
+        </label>
+        <p class="form-success" id="passwordResetSuccess" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+        <p class="form-error" id="passwordResetError" role="alert" aria-live="assertive" aria-atomic="true" hidden></p>
         <button class="primary-button full" id="passwordResetSubmit" type="submit">Enviar link de recuperação</button>
         <button class="text-button full" id="backToSignInBtn" type="button">Voltar para entrar</button>
       </form>
-      <form id="passwordUpdateForm" class="account-section" hidden>
+      <form id="passwordUpdateForm" class="account-section" novalidate hidden>
         <div class="state-icon" aria-hidden="true">&#128274;</div>
         <h3>Crie uma nova senha</h3>
         <p>Use pelo menos 6 caracteres e não reutilize uma senha importante.</p>
-        <label>Nova senha<input id="newPassword" type="password" required minlength="6" autocomplete="new-password"></label>
-        <label>Confirmar nova senha<input id="confirmNewPassword" type="password" required minlength="6" autocomplete="new-password"></label>
-        <p class="form-error" id="passwordUpdateError" role="alert" hidden></p>
+        <label>Nova senha<input id="newPassword" type="password" required minlength="6" autocomplete="new-password" aria-describedby="passwordUpdateError"></label>
+        <label>Confirmar nova senha<input id="confirmNewPassword" type="password" required minlength="6" autocomplete="new-password" aria-describedby="passwordUpdateError"></label>
+        <p class="form-error" id="passwordUpdateError" role="alert" aria-live="assertive" aria-atomic="true" hidden></p>
         <button class="primary-button full" id="passwordUpdateSubmit" type="submit">Salvar nova senha</button>
       </form>
       <section id="signedInState" class="account-section" hidden>
         <div class="state-icon success" aria-hidden="true">✓</div>
-        <h3>Nuvem conectada</h3>
+        <h3 id="signedInTitle" tabindex="-1">Nuvem conectada</h3>
         <p id="signedInEmail"></p>
         <button class="secondary-button full" id="syncNowBtn" type="button">Sincronizar agora</button>
         <button class="text-button full danger-text" id="signOutBtn" type="button">Sair da conta</button>
+        <p class="form-error" id="signOutError" role="alert" aria-live="assertive" aria-atomic="true" hidden></p>
       </section>
       <hr>
       <section class="account-section compact">
@@ -358,6 +380,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=7"></script>
+  <script type="module" src="app.js?v=8"></script>
 </body>
 </html>

@@ -1,4 +1,13 @@
-import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=7';
+import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=8';
+import {
+  authErrorInfo,
+  isExpiredAuthSession,
+  parseAuthCallbackError,
+  removeAuthCallbackError,
+  validateAuthCredentials,
+  validateEmailAddress,
+  validatePassword
+} from './auth-utils.js?v=8';
 
 const STORAGE_KEY = 'minhasVagas.records.v2';
 const OUTBOX_KEY = 'minhasVagas.outbox.v2';
@@ -42,6 +51,11 @@ let session = null;
 let authMode = 'signin';
 let accountView = 'auth';
 let cloudState = cloudEnabled ? 'loading' : 'disabled';
+let cloudErrorMessage = '';
+let authSubmitting = false;
+let passwordResetSubmitting = false;
+let passwordUpdateSubmitting = false;
+let signOutSubmitting = false;
 let syncInFlight = false;
 let lastAnalysis = null;
 
@@ -405,8 +419,11 @@ function setSyncState(state, label) {
 
 async function initCloud() {
   cloudState = cloudEnabled ? 'loading' : 'disabled';
+  cloudErrorMessage = '';
   renderAccountState();
   if (!cloudEnabled) return;
+  const callbackError = parseAuthCallbackError(location.href);
+  if (callbackError) history.replaceState({}, document.title, removeAuthCallbackError(location.href));
   try {
     const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     supabase = createClient(cloudConfig.supabaseUrl, cloudConfig.supabaseAnonKey, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
@@ -421,17 +438,42 @@ async function initCloud() {
         }, 0);
       } else if (event === 'SIGNED_OUT') {
         accountView = 'auth';
+        authMode = 'signin';
+        updateAuthModeUi();
       }
       renderAccountState();
       if (session) void syncFromCloud();
       else setSyncState('', 'Local');
     });
-    const {data} = await supabase.auth.getSession();
+    const {data, error} = await supabase.auth.getSession();
+    if (error && !isExpiredAuthSession(error)) throw error;
+    if (error) {
+      session = null;
+      cloudState = 'ready';
+      accountView = callbackError ? 'reset-request' : 'auth';
+      renderAccountState();
+      const message = authErrorInfo(callbackError || error).message;
+      if (callbackError) showPasswordResetError(message, true);
+      else {
+        $('#authError').textContent = message;
+        $('#authError').hidden = false;
+      }
+      return;
+    }
     session = data.session;
     cloudState = 'ready';
     renderAccountState();
+    if (callbackError) {
+      if (session) showToast(authErrorInfo(callbackError).message);
+      else showPasswordResetError(authErrorInfo(callbackError).message, true);
+    }
+    if (session && accountView === 'update-password') {
+      if (!accountDialog.open) accountDialog.showModal();
+      window.setTimeout(() => $('#newPassword').focus(), 0);
+    }
     if (session) await syncFromCloud();
-  } catch {
+  } catch (error) {
+    cloudErrorMessage = authErrorInfo(error).message;
     cloudState = 'error';
     renderAccountState();
     setSyncState('error', 'Nuvem indisponível');
@@ -441,17 +483,25 @@ async function initCloud() {
 function renderAccountState() {
   $('#setupState').hidden = cloudEnabled;
   const cloudReady = cloudState === 'ready';
+  if (cloudReady && accountView === 'update-password' && !session) {
+    accountView = 'reset-request';
+    if ($('#passwordResetError').hidden) {
+      $('#passwordResetError').textContent = 'Sua sessão de recuperação expirou. Solicite um novo link.';
+      $('#passwordResetError').hidden = false;
+    }
+  }
   const showCloudStatus = cloudEnabled && !cloudReady;
   $('#authLoadingState').hidden = !showCloudStatus;
   $('#authLoadingTitle').textContent = cloudState === 'error' ? 'Não foi possível conectar' : 'Conectando à conta';
   $('#authLoadingDescription').textContent = cloudState === 'error'
-    ? 'Verifique sua internet e tente novamente.'
+    ? (cloudErrorMessage || 'Verifique sua internet e tente novamente.')
     : 'Aguarde um instante enquanto preparamos o acesso seguro.';
   $('#retryCloudBtn').hidden = cloudState !== 'error';
   $('.auth-loading-icon').hidden = cloudState === 'error';
   $('#authForm').hidden = !cloudReady || Boolean(session) || accountView !== 'auth';
+  $('#signupSuccessState').hidden = !cloudReady || Boolean(session) || accountView !== 'signup-success';
   $('#passwordResetRequestForm').hidden = !cloudReady || Boolean(session) || accountView !== 'reset-request';
-  $('#passwordUpdateForm').hidden = !cloudReady || accountView !== 'update-password';
+  $('#passwordUpdateForm').hidden = !cloudReady || !session || accountView !== 'update-password';
   $('#signedInState').hidden = !cloudReady || !session || accountView === 'update-password';
   if (session && accountView !== 'update-password') {
     $('#signedInEmail').textContent = session.user.email || 'Conta conectada';
@@ -459,39 +509,150 @@ function renderAccountState() {
   }
 }
 
-async function submitAuth(event) {
-  event.preventDefault();
-  if (!supabase) return;
-  const button = $('#authSubmit');
-  const errorBox = $('#authError');
-  button.disabled = true;
-  button.textContent = authMode === 'signin' ? 'Entrando…' : 'Criando conta…';
-  errorBox.hidden = true;
-  const credentials = {email: $('#authEmail').value.trim(), password: $('#authPassword').value};
-  const result = authMode === 'signin' ? await supabase.auth.signInWithPassword(credentials) : await supabase.auth.signUp(credentials);
-  button.disabled = false;
-  button.textContent = authMode === 'signin' ? 'Entrar' : 'Criar conta';
-  if (result.error) {
-    errorBox.textContent = translateAuthError(result.error.message);
-    errorBox.hidden = false;
-    return;
-  }
-  if (authMode === 'signup' && !result.data.session) showToast('Confira seu e-mail para confirmar a conta.');
-  else { showToast('Conta conectada'); accountDialog.close(); }
+function showPasswordResetError(message, openDialog = false) {
+  accountView = 'reset-request';
+  $('#passwordResetSuccess').hidden = true;
+  $('#passwordResetError').textContent = message;
+  $('#passwordResetError').hidden = false;
+  renderAccountState();
+  if (openDialog && !accountDialog.open) accountDialog.showModal();
+  window.setTimeout(() => $('#passwordResetEmail').focus(), 0);
 }
 
-function translateAuthError(message) {
-  if (/invalid login/i.test(message)) return 'E-mail ou senha incorretos.';
-  if (/already registered/i.test(message)) return 'Este e-mail já possui uma conta.';
-  if (/rate limit/i.test(message)) return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.';
-  if (/email/i.test(message)) return 'Verifique o endereço de e-mail informado.';
-  if (/password/i.test(message)) return 'Use uma senha com pelo menos 6 caracteres.';
-  return 'Não foi possível concluir. Verifique os dados e tente novamente.';
+const authFieldElements = {
+  email: ['#authEmail', '#authEmailError'],
+  password: ['#authPassword', '#authPasswordError']
+};
+
+function clearAuthFieldError(field) {
+  const [inputSelector, errorSelector] = authFieldElements[field];
+  const input = $(inputSelector);
+  const error = $(errorSelector);
+  input.removeAttribute('aria-invalid');
+  error.textContent = '';
+  error.hidden = true;
+}
+
+function setAuthFieldError(field, message) {
+  const [inputSelector, errorSelector] = authFieldElements[field];
+  const input = $(inputSelector);
+  const error = $(errorSelector);
+  input.setAttribute('aria-invalid', 'true');
+  error.textContent = message;
+  error.hidden = false;
+}
+
+function clearAuthFeedback() {
+  clearAuthFieldError('email');
+  clearAuthFieldError('password');
+  $('#authError').textContent = '';
+  $('#authError').hidden = true;
+}
+
+function handleAuthFieldInput(field) {
+  const hadGeneralError = !$('#authError').hidden;
+  clearAuthFieldError(field);
+  if (hadGeneralError) {
+    $('#authEmail').removeAttribute('aria-invalid');
+    $('#authPassword').removeAttribute('aria-invalid');
+    $('#authError').textContent = '';
+    $('#authError').hidden = true;
+  }
+}
+
+function showAuthServiceError(error) {
+  const {message, field} = authErrorInfo(error);
+  if (field === 'email' || field === 'password') {
+    setAuthFieldError(field, message);
+    window.setTimeout(() => $(authFieldElements[field][0]).focus(), 0);
+    return;
+  }
+  if (field === 'credentials') {
+    $('#authEmail').setAttribute('aria-invalid', 'true');
+    $('#authPassword').setAttribute('aria-invalid', 'true');
+  }
+  $('#authError').textContent = message;
+  $('#authError').hidden = false;
+  window.setTimeout(() => (field === 'credentials' ? $('#authPassword') : $('#authSubmit')).focus(), 0);
+}
+
+function updateAuthModeUi() {
+  const isSignIn = authMode === 'signin';
+  $('#authTitle').textContent = isSignIn ? 'Entrar' : 'Criar conta';
+  $('#authDescription').textContent = isSignIn ? 'Use a mesma conta em todos os aparelhos.' : 'Sua conta mantém cada vaga privada.';
+  $('#authSubmitLabel').textContent = isSignIn ? 'Entrar' : 'Criar conta';
+  $('#toggleAuthMode').textContent = isSignIn ? 'Criar uma conta' : 'Já tenho uma conta';
+  $('#forgotPasswordBtn').hidden = !isSignIn;
+  $('#authPasswordHint').hidden = isSignIn;
+  $('#authPassword').autocomplete = isSignIn ? 'current-password' : 'new-password';
+}
+
+function setAuthSubmitting(isSubmitting, submittedMode = authMode) {
+  authSubmitting = isSubmitting;
+  $('#authForm').setAttribute('aria-busy', String(isSubmitting));
+  $('#authSubmit').disabled = isSubmitting;
+  $('#authSubmit').setAttribute('aria-busy', String(isSubmitting));
+  $('#authSubmitSpinner').hidden = !isSubmitting;
+  $('#authSubmitLabel').textContent = isSubmitting
+    ? (submittedMode === 'signin' ? 'Entrando…' : 'Criando conta…')
+    : (authMode === 'signin' ? 'Entrar' : 'Criar conta');
+  for (const id of ['authEmail', 'authPassword', 'toggleAuthMode', 'forgotPasswordBtn']) $(`#${id}`).disabled = isSubmitting;
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  if (authSubmitting) return;
+  clearAuthFeedback();
+  const validation = validateAuthCredentials({email: $('#authEmail').value, password: $('#authPassword').value});
+  if (!validation.isValid) {
+    if (validation.errors.email) setAuthFieldError('email', validation.errors.email);
+    if (validation.errors.password) setAuthFieldError('password', validation.errors.password);
+    $(validation.errors.email ? '#authEmail' : '#authPassword').focus();
+    return;
+  }
+  if (!supabase || cloudState !== 'ready') {
+    showAuthServiceError(new Error('Falha de conexão com o serviço de conta.'));
+    return;
+  }
+
+  const submittedMode = authMode;
+  setAuthSubmitting(true, submittedMode);
+  try {
+    const result = submittedMode === 'signin'
+      ? await supabase.auth.signInWithPassword(validation.credentials)
+      : await supabase.auth.signUp(validation.credentials);
+    if (result.error) throw result.error;
+
+    if (submittedMode === 'signup' && !result.data.session) {
+      $('#authPassword').value = '';
+      $('#signupSuccessMessage').textContent = `Solicitação de cadastro recebida para ${validation.credentials.email}. Se o endereço puder ser cadastrado, você receberá um link de confirmação. Verifique também spam e lixo eletrônico.`;
+      authMode = 'signin';
+      accountView = 'signup-success';
+      updateAuthModeUi();
+      renderAccountState();
+      window.setTimeout(() => $('#signupSuccessTitle').focus(), 0);
+      return;
+    }
+
+    session = result.data.session || session;
+    accountView = 'auth';
+    authMode = 'signin';
+    updateAuthModeUi();
+    renderAccountState();
+    showToast(submittedMode === 'signup' ? 'Conta criada e conectada.' : 'Conta conectada.');
+    window.setTimeout(() => $('#signedInTitle').focus(), 0);
+  } catch (error) {
+    showAuthServiceError(error);
+  } finally {
+    setAuthSubmitting(false, submittedMode);
+  }
 }
 
 function showPasswordResetRequest() {
+  if (authSubmitting) return;
   accountView = 'reset-request';
   $('#passwordResetEmail').value = $('#authEmail').value.trim();
+  $('#passwordResetEmail').removeAttribute('aria-invalid');
   $('#passwordResetError').hidden = true;
   $('#passwordResetSuccess').hidden = true;
   renderAccountState();
@@ -499,72 +660,141 @@ function showPasswordResetRequest() {
 }
 
 function showSignIn() {
+  if (authSubmitting || passwordResetSubmitting || passwordUpdateSubmitting) return;
+  authMode = 'signin';
   accountView = 'auth';
-  $('#authError').hidden = true;
+  clearAuthFeedback();
+  updateAuthModeUi();
   renderAccountState();
   $('#authEmail').focus();
 }
 
 async function requestPasswordReset(event) {
   event.preventDefault();
+  if (passwordResetSubmitting) return;
   const button = $('#passwordResetSubmit');
   const errorBox = $('#passwordResetError');
   const successBox = $('#passwordResetSuccess');
+  const emailInput = $('#passwordResetEmail');
+  const emailResult = validateEmailAddress(emailInput.value);
+  errorBox.hidden = true;
+  successBox.hidden = true;
+  emailInput.removeAttribute('aria-invalid');
+  if (emailResult.error) {
+    errorBox.textContent = emailResult.error;
+    errorBox.hidden = false;
+    emailInput.setAttribute('aria-invalid', 'true');
+    emailInput.focus();
+    return;
+  }
   if (!supabase || cloudState !== 'ready') {
     errorBox.textContent = 'A conexão com a conta ainda não está pronta. Tente novamente em alguns segundos.';
     errorBox.hidden = false;
     return;
   }
-  const email = $('#passwordResetEmail').value.trim();
+  passwordResetSubmitting = true;
+  $('#passwordResetRequestForm').setAttribute('aria-busy', 'true');
   button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   button.textContent = 'Enviando…';
-  errorBox.hidden = true;
-  successBox.hidden = true;
+  emailInput.disabled = true;
+  $('#backToSignInBtn').disabled = true;
   try {
     const redirectTo = `${location.origin}${location.pathname}`;
-    const {error} = await supabase.auth.resetPasswordForEmail(email, {redirectTo});
+    const {error} = await supabase.auth.resetPasswordForEmail(emailResult.value, {redirectTo});
     if (error) throw error;
-    successBox.textContent = 'Link enviado. Abra seu e-mail neste celular e toque no link para criar uma nova senha.';
+    successBox.textContent = 'Solicitação concluída. Se existir uma conta com este e-mail, você receberá um link para criar uma nova senha. Verifique também spam e lixo eletrônico.';
     successBox.hidden = false;
   } catch (error) {
-    errorBox.textContent = error?.message
-      ? translateAuthError(error.message)
-      : 'Falha de conexão. Verifique sua internet e tente novamente.';
+    errorBox.textContent = authErrorInfo(error).message;
     errorBox.hidden = false;
   } finally {
+    passwordResetSubmitting = false;
+    $('#passwordResetRequestForm').setAttribute('aria-busy', 'false');
     button.disabled = false;
+    button.removeAttribute('aria-busy');
     button.textContent = 'Reenviar link de recuperação';
+    emailInput.disabled = false;
+    $('#backToSignInBtn').disabled = false;
   }
 }
 
 async function updatePassword(event) {
   event.preventDefault();
-  if (!supabase) return;
+  if (passwordUpdateSubmitting) return;
   const password = $('#newPassword').value;
   const confirmation = $('#confirmNewPassword').value;
   const button = $('#passwordUpdateSubmit');
   const errorBox = $('#passwordUpdateError');
   errorBox.hidden = true;
+  for (const id of ['newPassword', 'confirmNewPassword']) $(`#${id}`).removeAttribute('aria-invalid');
+  const passwordResult = validatePassword(password);
+  if (passwordResult.error) {
+    errorBox.textContent = passwordResult.error;
+    errorBox.hidden = false;
+    $('#newPassword').setAttribute('aria-invalid', 'true');
+    $('#newPassword').focus();
+    return;
+  }
+  if (!confirmation) {
+    errorBox.textContent = 'Confirme a nova senha.';
+    errorBox.hidden = false;
+    $('#confirmNewPassword').setAttribute('aria-invalid', 'true');
+    $('#confirmNewPassword').focus();
+    return;
+  }
   if (password !== confirmation) {
     errorBox.textContent = 'As senhas não são iguais.';
     errorBox.hidden = false;
+    $('#confirmNewPassword').setAttribute('aria-invalid', 'true');
+    $('#confirmNewPassword').focus();
     return;
   }
-  button.disabled = true;
-  button.textContent = 'Salvando…';
-  const {error} = await supabase.auth.updateUser({password});
-  button.disabled = false;
-  button.textContent = 'Salvar nova senha';
-  if (error) {
-    errorBox.textContent = translateAuthError(error.message);
+  if (!supabase || !session || cloudState !== 'ready') {
+    errorBox.textContent = 'Sua sessão de recuperação expirou. Solicite um novo link.';
     errorBox.hidden = false;
     return;
   }
-  accountView = 'auth';
-  $('#passwordUpdateForm').reset();
-  history.replaceState({}, document.title, location.pathname);
-  renderAccountState();
-  showToast('Senha atualizada. Sua conta está conectada.');
+  passwordUpdateSubmitting = true;
+  $('#passwordUpdateForm').setAttribute('aria-busy', 'true');
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  button.textContent = 'Salvando…';
+  $('#newPassword').disabled = true;
+  $('#confirmNewPassword').disabled = true;
+  try {
+    const {error} = await supabase.auth.updateUser({password});
+    if (error) throw error;
+    accountView = 'auth';
+    $('#passwordUpdateForm').reset();
+    history.replaceState({}, document.title, location.pathname);
+    renderAccountState();
+    showToast('Senha atualizada. Sua conta está conectada.');
+    window.setTimeout(() => $('#signedInTitle').focus(), 0);
+  } catch (error) {
+    const message = authErrorInfo(error).message;
+    if (isExpiredAuthSession(error)) {
+      const recoveryEmail = session?.user?.email || $('#authEmail').value.trim();
+      session = null;
+      if (recoveryEmail) $('#passwordResetEmail').value = recoveryEmail;
+      showPasswordResetError(message);
+    } else {
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+      if (authErrorInfo(error).field === 'password') {
+        $('#newPassword').setAttribute('aria-invalid', 'true');
+        window.setTimeout(() => $('#newPassword').focus(), 0);
+      }
+    }
+  } finally {
+    passwordUpdateSubmitting = false;
+    $('#passwordUpdateForm').setAttribute('aria-busy', 'false');
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+    button.textContent = 'Salvar nova senha';
+    $('#newPassword').disabled = false;
+    $('#confirmNewPassword').disabled = false;
+  }
 }
 
 async function syncFromCloud() {
@@ -619,14 +849,45 @@ async function flushOutbox(force = false) {
 }
 
 function toggleAuthMode() {
+  if (authSubmitting) return;
   authMode = authMode === 'signin' ? 'signup' : 'signin';
-  $('#authTitle').textContent = authMode === 'signin' ? 'Entrar' : 'Criar conta';
-  $('#authDescription').textContent = authMode === 'signin' ? 'Use a mesma conta em todos os aparelhos.' : 'Sua conta mantém cada vaga privada.';
-  $('#authSubmit').textContent = authMode === 'signin' ? 'Entrar' : 'Criar conta';
-  $('#toggleAuthMode').textContent = authMode === 'signin' ? 'Criar uma conta' : 'Já tenho uma conta';
-  $('#forgotPasswordBtn').hidden = authMode !== 'signin';
-  $('#authPassword').autocomplete = authMode === 'signin' ? 'current-password' : 'new-password';
-  $('#authError').hidden = true;
+  clearAuthFeedback();
+  updateAuthModeUi();
+}
+
+async function signOut() {
+  if (signOutSubmitting) return;
+  const button = $('#signOutBtn');
+  const errorBox = $('#signOutError');
+  errorBox.hidden = true;
+  if (!supabase || cloudState !== 'ready') {
+    errorBox.textContent = 'A conexão com a conta não está disponível. Tente novamente.';
+    errorBox.hidden = false;
+    return;
+  }
+  signOutSubmitting = true;
+  $('#signedInState').setAttribute('aria-busy', 'true');
+  button.disabled = true;
+  button.textContent = 'Saindo…';
+  try {
+    const {error} = await supabase.auth.signOut();
+    if (error) throw error;
+    session = null;
+    accountView = 'auth';
+    authMode = 'signin';
+    updateAuthModeUi();
+    renderAccountState();
+    showToast('Você saiu da conta.');
+    window.setTimeout(() => $('#authEmail').focus(), 0);
+  } catch (error) {
+    errorBox.textContent = authErrorInfo(error).message;
+    errorBox.hidden = false;
+  } finally {
+    signOutSubmitting = false;
+    $('#signedInState').setAttribute('aria-busy', 'false');
+    button.disabled = false;
+    button.textContent = 'Sair da conta';
+  }
 }
 
 function setupEvents() {
@@ -670,11 +931,16 @@ function setupEvents() {
   $('#authForm').addEventListener('submit', submitAuth);
   $('#toggleAuthMode').addEventListener('click', toggleAuthMode);
   $('#forgotPasswordBtn').addEventListener('click', showPasswordResetRequest);
+  $('#signupSuccessSignInBtn').addEventListener('click', showSignIn);
+  $('#authEmail').addEventListener('input', () => handleAuthFieldInput('email'));
+  $('#authPassword').addEventListener('input', () => handleAuthFieldInput('password'));
+  $('#passwordResetEmail').addEventListener('input', () => { $('#passwordResetEmail').removeAttribute('aria-invalid'); $('#passwordResetError').hidden = true; $('#passwordResetSuccess').hidden = true; });
+  for (const id of ['newPassword', 'confirmNewPassword']) $(`#${id}`).addEventListener('input', () => { $(`#${id}`).removeAttribute('aria-invalid'); $('#passwordUpdateError').hidden = true; });
   $('#passwordResetRequestForm').addEventListener('submit', requestPasswordReset);
   $('#backToSignInBtn').addEventListener('click', showSignIn);
   $('#passwordUpdateForm').addEventListener('submit', updatePassword);
   $('#retryCloudBtn').addEventListener('click', () => location.reload());
-  $('#signOutBtn').addEventListener('click', async () => { accountView = 'auth'; await supabase?.auth.signOut(); showToast('Você saiu da conta'); });
+  $('#signOutBtn').addEventListener('click', signOut);
   $('#syncNowBtn').addEventListener('click', async () => { await syncFromCloud(); showToast('Sincronização concluída'); });
   $('#backupBtn').addEventListener('click', exportBackup);
   $('#csvBtn').addEventListener('click', exportCsv);
@@ -693,6 +959,7 @@ function setupEvents() {
 async function init() {
   setupSelects();
   setupEvents();
+  updateAuthModeUi();
   renderBaseProfile();
   render();
   if (location.hash === '#curriculos') openResumeLibrary();
