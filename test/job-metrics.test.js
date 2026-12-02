@@ -7,7 +7,8 @@ import {
   applicationRecords,
   ensureApplicationDate,
   hasApplicationStatus,
-  isApplication
+  isApplication,
+  trackedRecords
 } from '../job-metrics.js';
 
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
@@ -28,10 +29,13 @@ test('atalho da análise prepara uma candidatura enviada e contabilizável', () 
   assert.match(appSource, /applicationFormDefaults\(appliedToday, addDays\(appliedToday, 7\)\)/);
 });
 
-test('não conta oportunidade que foi apenas salva', () => {
-  assert.equal(isApplication({status: 'Vaga salva', dateApplied: ''}), false);
-  assert.equal(isApplication({status: 'Avaliando', dateApplied: ''}), false);
-  assert.equal(isApplication({status: 'Para aplicar', dateApplied: ''}), false);
+test('vaga salva entra no total rastreado, mas não distorce a taxa de candidaturas enviadas', () => {
+  for (const status of ['Vaga salva', 'Avaliando', 'Para aplicar']) {
+    assert.equal(isApplication({status, dateApplied: ''}), false, status);
+  }
+  const saved = {id: 'saved', status: 'Vaga salva', dateApplied: ''};
+  assert.deepEqual(trackedRecords([saved]), [saved]);
+  assert.deepEqual(applicationRecords([saved]), []);
 });
 
 test('conta status de candidatura mesmo quando um registro antigo não tem data', () => {
@@ -63,17 +67,19 @@ test('preenche a data ao salvar qualquer status inequívoco de candidatura', () 
   );
 });
 
-test('métrica e agrupamentos podem compartilhar exatamente o mesmo universo', () => {
+test('métrica e origens contabilizam todo card, inclusive vaga salva', () => {
   const records = [
     {id: '1', status: 'Vaga salva', dateApplied: '', source: 'LinkedIn'},
     {id: '2', status: 'Aplicada', dateApplied: '', source: 'LinkedIn'},
     {id: '3', status: 'Vaga salva', dateApplied: '2026-12-01', source: 'Indicação'},
     {id: '4', status: 'Descartada', dateApplied: '', source: 'LinkedIn'}
   ];
+  assert.deepEqual(trackedRecords(records).map(record => record.id), ['1', '2', '3', '4']);
   assert.deepEqual(applicationRecords(records).map(record => record.id), ['2', '3']);
-  assert.equal((appSource.match(/const applied = applicationRecords\(records\);/g) || []).length, 2);
+  assert.match(appSource, /metricApplied'\)\.textContent = tracked\.length/);
+  assert.match(appSource, /stat\.tracked \+= 1/);
+  assert.match(indexHtml, /<span>Vagas<\/span><strong id="metricApplied">0<\/strong><small>rastreadas<\/small>/);
 });
-
 test('reconhece o status sem depender da posição dele no seletor', () => {
   assert.equal(hasApplicationStatus('  Confirmação recebida  '), true);
   assert.equal(hasApplicationStatus('Descartada'), false);

@@ -8,7 +8,7 @@ import {
   validateEmailAddress,
   validatePassword
 } from './auth-utils.js?v=10';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate} from './job-metrics.js?v=10';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=10';
 import {createUserStorage} from './user-storage.js?v=10';
 import {createResumeService} from './resume-service.js?v=10';
 import {createResumeLibrary} from './resume-library.js?v=10';
@@ -172,11 +172,12 @@ function filteredRecords() {
 }
 
 function renderMetrics() {
+  const tracked = trackedRecords(records);
   const applied = applicationRecords(records);
   const replies = applied.filter(record => ['Resposta positiva', 'Resposta negativa'].includes(record.response));
   const interviews = records.filter(record => ['Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final'].includes(record.status));
   const followups = records.filter(record => record.followupDate && record.response === 'Aguardando' && !isTerminal(record));
-  $('#metricApplied').textContent = applied.length;
+  $('#metricApplied').textContent = tracked.length;
   $('#metricResponse').textContent = applied.length ? `${Math.round(replies.length / applied.length * 100)}%` : '0%';
   $('#metricInterview').textContent = interviews.length;
   $('#metricFollowups').textContent = followups.length;
@@ -217,16 +218,22 @@ function renderFollowups() {
 }
 
 function renderSourceStats() {
+  const tracked = trackedRecords(records);
   const applied = applicationRecords(records);
+  const appliedIds = new Set(applied.map(record => record.id));
   const groups = new Map();
-  for (const record of applied) {
-    const stat = groups.get(record.source) || {applications: 0, replies: 0};
-    stat.applications += 1;
-    if (['Resposta positiva', 'Resposta negativa'].includes(record.response)) stat.replies += 1;
-    groups.set(record.source, stat);
+  for (const record of tracked) {
+    const source = record.source || 'Não informado';
+    const stat = groups.get(source) || {tracked: 0, applications: 0, replies: 0};
+    stat.tracked += 1;
+    if (appliedIds.has(record.id)) {
+      stat.applications += 1;
+      if (['Resposta positiva', 'Resposta negativa'].includes(record.response)) stat.replies += 1;
+    }
+    groups.set(source, stat);
   }
-  const list = [...groups.entries()].sort((a, b) => b[1].applications - a[1].applications);
-  $('#sourceStats').innerHTML = list.length ? list.map(([source, stat]) => `<div class="source-item"><div><strong>${escapeHtml(source)}</strong><span>${stat.applications} ${stat.applications === 1 ? 'candidatura' : 'candidaturas'}</span></div><strong>${Math.round(stat.replies / stat.applications * 100)}%</strong></div>`).join('') : '<p class="empty-inline">Os resultados aparecerão depois das primeiras candidaturas.</p>';
+  const list = [...groups.entries()].sort((a, b) => b[1].tracked - a[1].tracked);
+  $('#sourceStats').innerHTML = list.length ? list.map(([source, stat]) => `<div class="source-item"><div><strong>${escapeHtml(source)}</strong><span>${stat.tracked} ${stat.tracked === 1 ? 'vaga' : 'vagas'}</span></div><strong>${stat.applications ? Math.round(stat.replies / stat.applications * 100) : 0}%</strong></div>`).join('') : '<p class="empty-inline">Os resultados aparecerão depois das primeiras vagas.</p>';
 }
 
 function updateFilterCount() {
