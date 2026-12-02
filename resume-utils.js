@@ -1,5 +1,6 @@
 export const RESUME_BUCKET = 'user-resumes';
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+export const MAX_RESUME_BATCH_FILES = 5;
 
 const PDF_SIGNATURE = [0x25, 0x50, 0x44, 0x46, 0x2d];
 
@@ -18,6 +19,91 @@ export function titleFromFilename(value) {
     .replace(/\s+/g, ' ')
     .trim();
   return (title || 'Currículo').slice(0, 120);
+}
+
+const SUPPORTED_RESUME_LANGUAGES = new Set(['pt-BR', 'en', 'es', 'other']);
+
+const RESUME_LANGUAGE_PATTERNS = [
+  {code: 'pt-BR', expression: /\b(?:pt\s*br|ptbr|pt|portugues|portuguese)\b/g},
+  {code: 'en', expression: /\b(?:en|english|ingles)\b/g},
+  {code: 'es', expression: /\b(?:es|espanol|spanish)\b/g}
+];
+
+function normalizedLanguageFallback(value) {
+  return SUPPORTED_RESUME_LANGUAGES.has(value) ? value : 'other';
+}
+
+/**
+ * Detects an explicit language marker in a filename. The last marker wins so
+ * names such as "CV PTBR EN.pdf" correctly describe an English adaptation.
+ */
+export function inferResumeLanguage(value, fallback = 'pt-BR') {
+  const searchable = titleFromFilename(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+  const matches = [];
+  for (const {code, expression} of RESUME_LANGUAGE_PATTERNS) {
+    expression.lastIndex = 0;
+    for (const match of searchable.matchAll(expression)) matches.push({code, index: match.index ?? -1});
+  }
+  matches.sort((a, b) => a.index - b.index);
+  return matches.at(-1)?.code || normalizedLanguageFallback(fallback);
+}
+
+export function hasExplicitResumeLanguage(value) {
+  const fallback = '__no_language_marker__';
+  return inferResumeLanguage(value, fallback) !== 'other';
+}
+
+export function inferResumeMetadata(value, {fallbackLanguage = 'pt-BR'} = {}) {
+  return {
+    title: titleFromFilename(value),
+    languageCode: inferResumeLanguage(value, fallbackLanguage)
+  };
+}
+
+export function createResumeMetadataEntries(files, {fallbackLanguage = 'pt-BR'} = {}) {
+  const normalizedFallback = normalizedLanguageFallback(fallbackLanguage);
+  return Array.from(files || []).map((file, index) => {
+    const explicitLanguage = hasExplicitResumeLanguage(file?.name);
+    const metadata = inferResumeMetadata(file?.name, {fallbackLanguage: normalizedFallback});
+    return {
+      index,
+      file,
+      title: metadata.title,
+      languageCode: metadata.languageCode,
+      languageOrigin: explicitLanguage ? 'filename' : 'fallback'
+    };
+  });
+}
+
+export function updateResumeMetadataEntry(entries, index, changes = {}) {
+  const normalizedIndex = Number(index);
+  return (Array.isArray(entries) ? entries : []).map(entry => {
+    if (entry.index !== normalizedIndex) return entry;
+    const next = {...entry};
+    if (Object.hasOwn(changes, 'title')) next.title = String(changes.title ?? '');
+    if (Object.hasOwn(changes, 'languageCode')) {
+      next.languageCode = normalizedLanguageFallback(changes.languageCode);
+      next.languageOrigin = 'manual';
+    }
+    return next;
+  });
+}
+
+export function applyResumeFallbackLanguage(entries, fallbackLanguage) {
+  const languageCode = normalizedLanguageFallback(fallbackLanguage);
+  return (Array.isArray(entries) ? entries : []).map(entry => entry.languageOrigin === 'fallback'
+    ? {...entry, languageCode}
+    : entry);
+}
+
+export function shouldMarkUploadAsPrimary({hasReadyResume = false, successfulUploadCount = 0} = {}) {
+  return !hasReadyResume && Number(successfulUploadCount) === 0;
 }
 
 export function safeResumeFilename(value) {

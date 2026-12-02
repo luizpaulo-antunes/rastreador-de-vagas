@@ -1,14 +1,18 @@
 import {
+  MAX_RESUME_BATCH_FILES,
+  applyResumeFallbackLanguage,
+  createResumeMetadataEntries,
   deriveResumeViewState,
   formatResumeDate,
   formatResumeSize,
   resumeErrorInfo,
   resumeLanguageLabel,
   safeResumeFilename,
+  shouldMarkUploadAsPrimary,
   sortResumes,
-  titleFromFilename,
+  updateResumeMetadataEntry,
   validateResumeFile
-} from './resume-utils.js?v=11';
+} from './resume-utils.js?v=12';
 
 function triggerBlobDownload(document, blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -60,6 +64,8 @@ export function createResumeLibrary({
   let actionFocus = null;
   let loaded = false;
   let onboardingRequired = false;
+  let uploadMetadataEntries = [];
+  let uploadProgress = '';
 
   function online() { return navigator.onLine; }
   function session() { return getSession?.() || null; }
@@ -84,6 +90,94 @@ export function createResumeLibrary({
     $('#resumeFileError').hidden = true;
     uploadFile.removeAttribute('aria-invalid');
     $('#resumeTitle').removeAttribute('aria-invalid');
+    for (const control of $('#resumeSelectedFiles').querySelectorAll('[aria-invalid="true"]')) {
+      control.removeAttribute('aria-invalid');
+    }
+  }
+
+  function selectedUploadFiles() {
+    return Array.from(uploadFile.files || []);
+  }
+
+  function setUploadProgress(message = '') {
+    uploadProgress = message;
+    const progress = $('#resumeUploadProgress');
+    progress.textContent = message;
+    progress.hidden = !message;
+  }
+
+  function renderSelectedFiles() {
+    const files = uploadMetadataEntries;
+    const selectedList = $('#resumeSelectedFiles');
+    const isBatch = files.length > 1;
+    const items = files.map(entry => {
+      const {file} = entry;
+      const item = document.createElement('li');
+      item.className = isBatch ? 'resume-selected-file resume-selected-file-editable' : 'resume-selected-file';
+      const head = document.createElement('div');
+      head.className = 'resume-selected-file-head';
+      const name = document.createElement('strong');
+      name.textContent = file.name;
+      const size = document.createElement('span');
+      size.textContent = formatResumeSize(file.size);
+      head.append(name, size);
+      item.append(head);
+
+      if (isBatch) {
+        const fields = document.createElement('div');
+        fields.className = 'resume-selected-file-fields';
+
+        const titleLabel = document.createElement('label');
+        const titleId = `resumeBatchTitle${entry.index}`;
+        titleLabel.htmlFor = titleId;
+        const titleCopy = document.createElement('span');
+        titleCopy.textContent = 'Nome da versão';
+        const titleInput = document.createElement('input');
+        titleInput.id = titleId;
+        titleInput.type = 'text';
+        titleInput.maxLength = 120;
+        titleInput.value = entry.title;
+        titleInput.dataset.resumeMetadataIndex = String(entry.index);
+        titleInput.dataset.resumeMetadataField = 'title';
+        titleLabel.append(titleCopy, titleInput);
+
+        const languageLabel = document.createElement('label');
+        const languageId = `resumeBatchLanguage${entry.index}`;
+        languageLabel.htmlFor = languageId;
+        const languageCopy = document.createElement('span');
+        languageCopy.textContent = 'Idioma';
+        const languageSelect = document.createElement('select');
+        languageSelect.id = languageId;
+        languageSelect.dataset.resumeMetadataIndex = String(entry.index);
+        languageSelect.dataset.resumeMetadataField = 'languageCode';
+        for (const [value, label] of [['pt-BR', 'Português (Brasil)'], ['en', 'English'], ['es', 'Español'], ['other', 'Outro']]) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = label;
+          languageSelect.append(option);
+        }
+        languageSelect.value = entry.languageCode;
+        languageLabel.append(languageCopy, languageSelect);
+        fields.append(titleLabel, languageLabel);
+        item.append(fields);
+      } else {
+        const inferred = document.createElement('small');
+        inferred.textContent = `${entry.title} · ${resumeLanguageLabel(entry.languageCode)}`;
+        item.append(inferred);
+      }
+      return item;
+    });
+    selectedList.replaceChildren(...items);
+    selectedList.hidden = files.length === 0;
+    $('#resumeSelectedFile').textContent = files.length
+      ? `${files.length} ${files.length === 1 ? 'PDF selecionado' : 'PDFs selecionados'} · máximo de ${MAX_RESUME_BATCH_FILES}.`
+      : `Selecione até ${MAX_RESUME_BATCH_FILES} PDFs de uma vez.`;
+
+    if (files.length > MAX_RESUME_BATCH_FILES) {
+      $('#resumeFileError').textContent = `Selecione no máximo ${MAX_RESUME_BATCH_FILES} PDFs por envio.`;
+      $('#resumeFileError').hidden = false;
+      uploadFile.setAttribute('aria-invalid', 'true');
+    }
   }
 
   function notifyResumeOptions() {
@@ -208,15 +302,25 @@ export function createResumeLibrary({
       for (const control of form.elements) control.disabled = Boolean(busyAction) || offline;
       $('#resumeCancelUploadBtn').disabled = Boolean(busyAction);
       $('#resumeCancelUploadBtn').hidden = onboardingRequired;
-      $('#resumeUploadSubmit').textContent = busyAction === 'upload' ? 'Enviando…' : 'Enviar PDF';
+      const selectedCount = selectedUploadFiles().length;
+      $('#resumeUploadSubmit').textContent = busyAction === 'upload'
+        ? 'Enviando…'
+        : selectedCount > 1 ? `Enviar ${selectedCount} PDFs` : 'Enviar PDF';
+      const progress = $('#resumeUploadProgress');
+      progress.textContent = uploadProgress;
+      progress.hidden = !uploadProgress;
       renderList();
     }
   }
 
-  function resetUploadForm() {
+  function resetUploadForm({close = true} = {}) {
     form.reset();
-    $('#resumeSelectedFile').textContent = 'PDF de até 5 MB.';
-    formOpen = false;
+    uploadMetadataEntries = [];
+    $('#resumeSelectedFile').textContent = `Selecione até ${MAX_RESUME_BATCH_FILES} PDFs de uma vez.`;
+    $('#resumeSelectedFiles').replaceChildren();
+    $('#resumeSelectedFiles').hidden = true;
+    setUploadProgress();
+    formOpen = !close;
     clearActionError();
   }
 
@@ -277,31 +381,84 @@ export function createResumeLibrary({
   }
 
   function handleUploadFileSelection() {
-    const file = uploadFile.files?.[0];
-    $('#resumeSelectedFile').textContent = file ? `${file.name} · ${formatResumeSize(file.size)}` : 'PDF de até 5 MB.';
-    if (file && !$('#resumeTitle').value.trim()) $('#resumeTitle').value = titleFromFilename(file.name);
+    clearActionError();
+    setUploadProgress();
+    uploadMetadataEntries = createResumeMetadataEntries(selectedUploadFiles(), {
+      fallbackLanguage: $('#resumeLanguage').value
+    });
+    if (uploadMetadataEntries.length === 1) {
+      $('#resumeTitle').value = uploadMetadataEntries[0].title;
+      $('#resumeLanguage').value = uploadMetadataEntries[0].languageCode;
+    } else if (uploadMetadataEntries.length > 1) {
+      $('#resumeTitle').value = '';
+    }
+    renderSelectedFiles();
+    render();
+  }
+
+  function handleDefaultLanguageChange() {
+    if (uploadMetadataEntries.length === 1) {
+      uploadMetadataEntries = updateResumeMetadataEntry(uploadMetadataEntries, 0, {
+        languageCode: $('#resumeLanguage').value
+      });
+    } else if (uploadMetadataEntries.length > 1) {
+      uploadMetadataEntries = applyResumeFallbackLanguage(uploadMetadataEntries, $('#resumeLanguage').value);
+    }
+    renderSelectedFiles();
+  }
+
+  function handleSingleTitleInput() {
+    if (uploadMetadataEntries.length !== 1) return;
+    uploadMetadataEntries = updateResumeMetadataEntry(uploadMetadataEntries, 0, {
+      title: $('#resumeTitle').value
+    });
+    renderSelectedFiles();
+  }
+
+  function handleBatchMetadataChange(event) {
+    const control = event.target.closest('[data-resume-metadata-field]');
+    if (!control) return;
+    const index = Number(control.dataset.resumeMetadataIndex);
+    uploadMetadataEntries = updateResumeMetadataEntry(uploadMetadataEntries, index, {
+      [control.dataset.resumeMetadataField]: control.value
+    });
+    control.removeAttribute('aria-invalid');
     $('#resumeFileError').hidden = true;
-    uploadFile.removeAttribute('aria-invalid');
   }
 
   async function submitUpload(event) {
     event.preventDefault();
     if (busyAction) return;
     clearActionError();
+    setUploadProgress();
     const currentSession = session();
     if (!currentSession) { render(); return; }
     if (!online()) { showActionError(resumeErrorInfo({code: 'offline'}).message); return; }
-    const file = uploadFile.files?.[0];
-    const validation = await validateResumeFile(file);
-    if (!validation.isValid) {
-      $('#resumeFileError').textContent = validation.error;
+    const files = selectedUploadFiles();
+    if (files.length > MAX_RESUME_BATCH_FILES) {
+      $('#resumeFileError').textContent = `Selecione no máximo ${MAX_RESUME_BATCH_FILES} PDFs por envio.`;
       $('#resumeFileError').hidden = false;
       uploadFile.setAttribute('aria-invalid', 'true');
       uploadFile.focus();
       return;
     }
-    const title = $('#resumeTitle').value.trim();
-    if (!title || title.length > 120) {
+    const invalidFiles = [];
+    for (const file of files.length ? files : [null]) {
+      const validation = await validateResumeFile(file);
+      if (!validation.isValid) invalidFiles.push({file, message: validation.error});
+    }
+    if (invalidFiles.length) {
+      $('#resumeFileError').textContent = invalidFiles
+        .map(({file, message}) => `${file?.name || 'Arquivo'}: ${message}`)
+        .join(' ');
+      $('#resumeFileError').hidden = false;
+      uploadFile.setAttribute('aria-invalid', 'true');
+      uploadFile.focus();
+      return;
+    }
+
+    const manualTitle = $('#resumeTitle').value.trim();
+    if (files.length === 1 && (!manualTitle || manualTitle.length > 120)) {
       $('#resumeTitle').setAttribute('aria-invalid', 'true');
       showActionError('Informe um nome de versão com até 120 caracteres.');
       $('#resumeTitle').focus();
@@ -313,47 +470,92 @@ export function createResumeLibrary({
       $('#resumeTargetRole').focus();
       return;
     }
+
+    let entries = uploadMetadataEntries.map(entry => ({
+      file: entry.file,
+      title: entry.title.trim(),
+      languageCode: entry.languageCode
+    }));
+    if (files.length === 1 && entries.length === 1) {
+      entries = [{...entries[0], title: manualTitle, languageCode: $('#resumeLanguage').value}];
+    }
+    const invalidMetadataIndex = entries.findIndex(entry => !entry.title || entry.title.length > 120);
+    if (invalidMetadataIndex >= 0) {
+      const control = $(`[data-resume-metadata-index="${invalidMetadataIndex}"][data-resume-metadata-field="title"]`);
+      $('#resumeFileError').textContent = `Informe um nome de versão com até 120 caracteres para ${entries[invalidMetadataIndex].file.name}.`;
+      $('#resumeFileError').hidden = false;
+      control?.setAttribute('aria-invalid', 'true');
+      control?.focus();
+      return;
+    }
     const userId = currentSession.user.id;
     const generation = requestGeneration;
     busyAction = 'upload';
+    const hasReadyResume = resumes.some(item => item.is_ready !== false);
+    const uploaded = [];
+    const failures = [];
+    const profileWarnings = [];
     let refreshAfterCleanup = false;
     render();
-    try {
-      const willBePrimary = !resumes.some(item => item.is_ready !== false);
-      const preparedProfile = willBePrimary
-        ? await prepareProfile({file, title, languageCode: $('#resumeLanguage').value, targetRole, userId})
-        : null;
+
+    for (const [index, entry] of entries.entries()) {
       if (generation !== requestGeneration || session()?.user?.id !== userId) return;
-      const created = await service.create({
-        userId,
-        file,
-        title,
-        languageCode: $('#resumeLanguage').value,
-        targetRole,
-        isPrimary: willBePrimary
-      });
-      if (generation !== requestGeneration || session()?.user?.id !== userId) return;
-      resumes = sortResumes([created, ...resumes]);
-      if (preparedProfile) await onProfileReady({profile: preparedProfile, resume: created, userId});
-      if (generation !== requestGeneration || session()?.user?.id !== userId) return;
-      notifyResumeOptions();
-      resetUploadForm();
-      showToast('Currículo enviado com segurança.');
-      setStatus(`Currículo ${created.title} enviado.`);
+      setUploadProgress(`Processando ${index + 1} de ${entries.length}: ${entry.file.name}`);
       render();
-      window.setTimeout(() => $(`[data-resume-card-id="${created.id}"] button`)?.focus(), 0);
-    } catch (error) {
-      if (generation === requestGeneration) {
-        showActionError(error);
-        refreshAfterCleanup = error?.code === 'resume_cleanup_required';
-      }
-    } finally {
-      if (generation === requestGeneration) {
-        busyAction = '';
-        render();
+      let preparedProfile;
+      try {
+        preparedProfile = await prepareProfile({...entry, targetRole, userId});
+        if (generation !== requestGeneration || session()?.user?.id !== userId) return;
+        const created = await service.create({
+          userId,
+          ...entry,
+          targetRole,
+          isPrimary: shouldMarkUploadAsPrimary({
+            hasReadyResume,
+            successfulUploadCount: uploaded.length
+          })
+        });
+        if (generation !== requestGeneration || session()?.user?.id !== userId) return;
+        resumes = sortResumes([created, ...resumes]);
+        uploaded.push(created);
+        try {
+          await onProfileReady({profile: preparedProfile, resume: created, userId});
+        } catch (error) {
+          profileWarnings.push({file: entry.file, error});
+        }
+      } catch (error) {
+        failures.push({file: entry.file, error});
+        if (error?.code === 'resume_cleanup_required') refreshAfterCleanup = true;
       }
     }
-    if (refreshAfterCleanup && generation === requestGeneration) void refresh();
+
+    if (generation !== requestGeneration || session()?.user?.id !== userId) return;
+    busyAction = '';
+    setUploadProgress();
+    if (uploaded.length) notifyResumeOptions();
+    if (uploaded.length) {
+      resetUploadForm({close: failures.length === 0});
+      const successMessage = `${uploaded.length} de ${entries.length} ${entries.length === 1 ? 'currículo enviado' : 'currículos enviados'}.`;
+      showToast(entries.length === 1 ? 'Currículo enviado com segurança.' : `${uploaded.length} currículos enviados com segurança.`);
+      setStatus(successMessage);
+      const warnings = [];
+      if (failures.length) {
+        warnings.push(`${successMessage} Não enviados: ${failures.map(({file, error}) => `${file.name} (${resumeErrorInfo(error).message})`).join('; ')} Selecione novamente apenas os arquivos com falha.`);
+      }
+      if (profileWarnings.length) warnings.push(`Os PDFs correspondentes foram enviados, mas ${profileWarnings.length === 1 ? 'um perfil não pôde' : 'alguns perfis não puderam'} ser atualizado neste aparelho. Atualize a biblioteca para tentar novamente.`);
+      if (warnings.length) {
+        showActionError(warnings.join(' '));
+        if (!dialog.open) dialog.showModal();
+      }
+      render();
+      const lastUploaded = uploaded.at(-1);
+      window.setTimeout(() => $(`[data-resume-card-id="${lastUploaded.id}"] button`)?.focus(), 0);
+    } else {
+      const details = failures.map(({file, error}) => `${file.name}: ${resumeErrorInfo(error).message}`).join(' ');
+      showActionError(details || 'Nenhum currículo foi enviado. Tente novamente.');
+      render();
+    }
+    if (refreshAfterCleanup) void refresh();
   }
 
   async function replaceResume(resume, file) {
@@ -368,18 +570,28 @@ export function createResumeLibrary({
     clearActionError();
     render();
     try {
-      const preparedProfile = resume.is_primary
-        ? await prepareProfile({file, title: resume.title, languageCode: resume.language_code, targetRole: resume.target_role || '', userId})
-        : null;
+      const preparedProfile = await prepareProfile({
+        file,
+        title: resume.title,
+        languageCode: resume.language_code,
+        targetRole: resume.target_role || '',
+        userId
+      });
       if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       const updated = await service.replace({userId, resume, file});
       if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       resumes = sortResumes(resumes.map(item => item.id === updated.id ? updated : item));
-      if (preparedProfile) await onProfileReady({profile: preparedProfile, resume: updated, userId});
+      let profileWarning = null;
+      try {
+        await onProfileReady({profile: preparedProfile, resume: updated, userId});
+      } catch (error) {
+        profileWarning = error;
+      }
       if (generation !== requestGeneration || session()?.user?.id !== userId) return;
       notifyResumeOptions();
       showToast('PDF substituído.');
       setStatus(`Currículo ${updated.title} atualizado para a versão ${updated.version}.`);
+      if (profileWarning) showActionError('O PDF foi substituído, mas o perfil não pôde ser atualizado neste aparelho. Atualize a biblioteca para tentar novamente.');
     } catch (error) {
       if (generation === requestGeneration) showActionError(error);
     } finally {
@@ -502,6 +714,10 @@ export function createResumeLibrary({
     $('#addResumeBtn').addEventListener('click', openUploadForm);
     $('#resumeCancelUploadBtn').addEventListener('click', () => { resetUploadForm(); render(); $('#addResumeBtn').focus(); });
     uploadFile.addEventListener('change', handleUploadFileSelection);
+    $('#resumeLanguage').addEventListener('change', handleDefaultLanguageChange);
+    $('#resumeTitle').addEventListener('input', handleSingleTitleInput);
+    $('#resumeSelectedFiles').addEventListener('input', handleBatchMetadataChange);
+    $('#resumeSelectedFiles').addEventListener('change', handleBatchMetadataChange);
     form.addEventListener('submit', submitUpload);
     $('#personalResumeList').addEventListener('click', handleListAction);
     replaceFile.addEventListener('change', () => {

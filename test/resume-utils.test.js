@@ -2,14 +2,22 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  MAX_RESUME_BATCH_FILES,
   MAX_RESUME_BYTES,
+  applyResumeFallbackLanguage,
   buildResumePath,
+  createResumeMetadataEntries,
   deriveResumeViewState,
   formatResumeSize,
+  hasExplicitResumeLanguage,
+  inferResumeLanguage,
+  inferResumeMetadata,
   resumeErrorInfo,
   safeResumeFilename,
+  shouldMarkUploadAsPrimary,
   sortResumes,
   titleFromFilename,
+  updateResumeMetadataEntry,
   validateResumeFile
 } from '../resume-utils.js';
 
@@ -39,6 +47,62 @@ test('gera título e nome de download seguros sem caminhos', () => {
   assert.equal(titleFromFilename('../../Luiz_Paulo-CV.pdf'), 'Luiz Paulo CV');
   assert.equal(safeResumeFilename('../../CV <final>.PDF'), 'CV -final-.PDF');
   assert.equal(safeResumeFilename(''), 'curriculo.pdf');
+});
+
+test('infere idioma e título de cada versão pelo nome do arquivo', () => {
+  assert.equal(MAX_RESUME_BATCH_FILES, 5);
+  assert.deepEqual(inferResumeMetadata('Luiz_CV_PTBR.pdf', {fallbackLanguage: 'en'}), {
+    title: 'Luiz CV PTBR',
+    languageCode: 'pt-BR'
+  });
+  assert.equal(inferResumeLanguage('Resume English.pdf', 'pt-BR'), 'en');
+  assert.equal(inferResumeLanguage('Senior_QA_EN.pdf', 'pt-BR'), 'en');
+  assert.equal(inferResumeLanguage('Curriculo PT.pdf', 'en'), 'pt-BR');
+  assert.equal(inferResumeLanguage('CV Español.pdf', 'en'), 'es');
+  assert.equal(inferResumeLanguage('CV ES.pdf', 'pt-BR'), 'es');
+});
+
+test('usa idioma selecionado como fallback e o último marcador explícito vence', () => {
+  assert.equal(inferResumeLanguage('Senior QA.pdf', 'en'), 'en');
+  assert.equal(inferResumeLanguage('Senior QA.pdf', 'es'), 'es');
+  assert.equal(inferResumeLanguage('Senior QA.pdf', 'invalid'), 'other');
+  assert.equal(inferResumeLanguage('CV PTBR EN.pdf', 'es'), 'en');
+  assert.equal(hasExplicitResumeLanguage('CV PTBR EN.pdf'), true);
+  assert.equal(hasExplicitResumeLanguage('Senior QA.pdf'), false);
+});
+
+test('metadados do batch podem ser corrigidos por arquivo sem perder overrides manuais', () => {
+  const files = [
+    file({name: 'Curriculo final.pdf'}),
+    file({name: 'Resume EN.pdf'})
+  ];
+  let entries = createResumeMetadataEntries(files, {fallbackLanguage: 'pt-BR'});
+  assert.deepEqual(entries.map(({title, languageCode, languageOrigin}) => ({title, languageCode, languageOrigin})), [
+    {title: 'Curriculo final', languageCode: 'pt-BR', languageOrigin: 'fallback'},
+    {title: 'Resume EN', languageCode: 'en', languageOrigin: 'filename'}
+  ]);
+
+  entries = updateResumeMetadataEntry(entries, 0, {title: 'QA Brasil', languageCode: 'en'});
+  entries = updateResumeMetadataEntry(entries, 1, {title: 'QA Global', languageCode: 'pt-BR'});
+  entries = applyResumeFallbackLanguage(entries, 'es');
+  assert.deepEqual(entries.map(({title, languageCode, languageOrigin}) => ({title, languageCode, languageOrigin})), [
+    {title: 'QA Brasil', languageCode: 'en', languageOrigin: 'manual'},
+    {title: 'QA Global', languageCode: 'pt-BR', languageOrigin: 'manual'}
+  ]);
+});
+
+test('idioma padrão atualiza somente entradas sem marcador e sem override', () => {
+  const entries = applyResumeFallbackLanguage(createResumeMetadataEntries([
+    file({name: 'CV final.pdf'}),
+    file({name: 'CV EN.pdf'})
+  ], {fallbackLanguage: 'pt-BR'}), 'es');
+  assert.deepEqual(entries.map(entry => entry.languageCode), ['es', 'en']);
+});
+
+test('primeiro upload bem-sucedido vira principal mesmo após falhas anteriores', () => {
+  assert.equal(shouldMarkUploadAsPrimary({hasReadyResume: false, successfulUploadCount: 0}), true);
+  assert.equal(shouldMarkUploadAsPrimary({hasReadyResume: false, successfulUploadCount: 1}), false);
+  assert.equal(shouldMarkUploadAsPrimary({hasReadyResume: true, successfulUploadCount: 0}), false);
 });
 
 test('caminho privado usa apenas usuário e currículo', () => {

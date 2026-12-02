@@ -2,7 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {SKILL_CATALOG, analyzeJobDescription, visibleSkillsByGroup} from '../profile-data.js';
-import {buildUserProfileFromResumeText, createUserProfileFromResumeText} from '../user-profile.js';
+import {
+  buildUserProfileFromResumeText,
+  createUserProfileFromResumeText,
+  masterProfileHasResume,
+  mergeMasterProfiles,
+  mergeMasterProfilesForResumes,
+  reconcileMasterProfileResumes,
+  upsertMasterProfileSource,
+  upsertResumeProfile,
+} from '../user-profile.js';
 
 function skill(profile, id) {
   return profile.skillCatalog.find(item => item.id === id);
@@ -149,4 +158,130 @@ test('alias de construção oferece a mesma API pura', () => {
     createUserProfileFromResumeText('Worked with Selenium.'),
     buildUserProfileFromResumeText('Worked with Selenium.'),
   );
+});
+
+test('perfil-base acumula currículos PT e EN sem depender do principal', () => {
+  const pt = buildUserProfileFromResumeText('QA Engineer com 10+ anos de experiência. Utilizei Java e Selenium em automação.');
+  const en = buildUserProfileFromResumeText('Senior QA Engineer. Built Playwright and TypeScript automated tests.');
+  const ptResume = {id: 'pt-id', version: 1, title: 'Currículo PT', language_code: 'pt-BR', is_primary: true};
+  const enResume = {id: 'en-id', version: 1, title: 'Resume EN', language_code: 'en', is_primary: false};
+
+  const withPt = upsertResumeProfile(null, {resume: ptResume, profile: pt});
+  const master = upsertResumeProfile(withPt, {resume: enResume, profile: en});
+
+  assert.equal(master.source, 'resume-library');
+  assert.equal(master.stats.resumeCount, 2);
+  assert.equal(skill(master, 'java').level, 'working');
+  assert.equal(skill(master, 'playwright').level, 'working');
+  assert.equal(master.seniority.years, 10);
+  assert.ok(masterProfileHasResume(master, ptResume));
+  assert.ok(masterProfileHasResume(master, enResume));
+
+  const afterPrimarySwitch = upsertResumeProfile(master, {
+    resume: {...enResume, is_primary: true},
+    profile: en,
+  });
+  assert.equal(skill(afterPrimarySwitch, 'java').level, 'working');
+  assert.equal(afterPrimarySwitch.stats.resumeCount, 2);
+  const result = analyzeJobDescription('Requisitos: Experiência com Java e Playwright.', {profile: afterPrimarySwitch});
+  assert.ok(result.matches.some(item => item.id === 'java'));
+  assert.ok(result.matches.some(item => item.id === 'playwright'));
+});
+
+test('substituir uma versão atualiza somente sua fonte e excluir remove somente aquela evidência', () => {
+  const first = buildUserProfileFromResumeText('Built Selenium automated tests.');
+  const replacement = buildUserProfileFromResumeText('Built Playwright automated tests.');
+  const other = buildUserProfileFromResumeText('Used Postman for REST API testing.');
+  const resume = {id: 'resume-a', version: 1, title: 'Base', language_code: 'pt-BR'};
+  const otherResume = {id: 'resume-b', version: 1, title: 'API', language_code: 'en'};
+  let master = upsertResumeProfile(null, {resume, profile: first});
+  master = upsertResumeProfile(master, {resume: otherResume, profile: other});
+  master = upsertResumeProfile(master, {resume: {...resume, version: 2}, profile: replacement});
+
+  assert.equal(master.stats.resumeCount, 2);
+  assert.equal(skill(master, 'selenium').level, 'gap');
+  assert.equal(skill(master, 'playwright').level, 'working');
+  assert.equal(skill(master, 'postman').level, 'working');
+  assert.ok(masterProfileHasResume(master, {...resume, version: 2}));
+  assert.equal(masterProfileHasResume(master, resume), false);
+
+  const reconciled = reconcileMasterProfileResumes(master, [{...resume, version: 2, is_ready: true}]);
+  assert.equal(reconciled.stats.resumeCount, 1);
+  assert.equal(skill(reconciled, 'postman').level, 'gap');
+  assert.equal(skill(reconciled, 'playwright').level, 'working');
+});
+
+test('fonte curada privada sobrevive a inclusão e exclusão de PDFs', () => {
+  const curated = buildUserProfileFromResumeText('Senior QA with 12+ years of experience. Used Java and JMeter.');
+  const pdf = buildUserProfileFromResumeText('Built Playwright tests.');
+  let master = upsertMasterProfileSource(null, {
+    id: 'legacy-curated',
+    kind: 'curated',
+    title: 'Perfil-base revisado',
+    languageCode: 'pt-BR',
+    profile: {...curated, name: 'Pessoa Usuária'},
+  });
+  master = upsertResumeProfile(master, {
+    resume: {id: 'pdf', version: 1, title: 'Resume EN', language_code: 'en'},
+    profile: pdf,
+  });
+  const reconciled = reconcileMasterProfileResumes(master, []);
+
+  assert.equal(reconciled.stats.sourceCount, 1);
+  assert.equal(reconciled.stats.resumeCount, 0);
+  assert.equal(reconciled.name, 'Pessoa Usuária');
+  assert.equal(skill(reconciled, 'java').level, 'working');
+  assert.equal(skill(reconciled, 'playwright').level, 'gap');
+});
+
+test('sincronização une fontes criadas em aparelhos diferentes', () => {
+  const pt = upsertResumeProfile(null, {
+    resume: {id: 'pt', version: 1, title: 'PT', language_code: 'pt-BR', updated_at: '2026-12-01T10:00:00Z'},
+    profile: buildUserProfileFromResumeText('Utilizei Selenium em automação.'),
+  });
+  const en = upsertResumeProfile(null, {
+    resume: {id: 'en', version: 1, title: 'EN', language_code: 'en', updated_at: '2026-12-01T11:00:00Z'},
+    profile: buildUserProfileFromResumeText('Built Playwright automated tests.'),
+  });
+  const merged = mergeMasterProfiles(pt, en);
+
+  assert.equal(merged.stats.resumeCount, 2);
+  assert.equal(skill(merged, 'selenium').level, 'working');
+  assert.equal(skill(merged, 'playwright').level, 'working');
+});
+
+test('sincronização não ressuscita fonte excluída que ainda existe no cache remoto', () => {
+  const keptResume = {id: 'kept', version: 1, title: 'PT', language_code: 'pt-BR', is_ready: true};
+  const deletedResume = {id: 'deleted', version: 1, title: 'EN', language_code: 'en', is_ready: true};
+  let remote = upsertResumeProfile(null, {
+    resume: keptResume,
+    profile: buildUserProfileFromResumeText('Utilizei Selenium em automação.'),
+  });
+  remote = upsertResumeProfile(remote, {
+    resume: deletedResume,
+    profile: buildUserProfileFromResumeText('Built Playwright automated tests.'),
+  });
+  const local = upsertResumeProfile(null, {
+    resume: keptResume,
+    profile: buildUserProfileFromResumeText('Utilizei Selenium em automação.'),
+  });
+
+  const merged = mergeMasterProfilesForResumes(remote, local, [keptResume]);
+
+  assert.equal(merged.stats.resumeCount, 1);
+  assert.equal(skill(merged, 'selenium').level, 'working');
+  assert.equal(skill(merged, 'playwright').level, 'gap');
+  assert.equal(masterProfileHasResume(merged, deletedResume), false);
+});
+
+test('sincronização descarta evidência de uma versão substituída antes de hidratar a nova', () => {
+  const oldResume = {id: 'same-id', version: 1, title: 'Base', language_code: 'pt-BR', is_ready: true};
+  const remote = upsertResumeProfile(null, {
+    resume: oldResume,
+    profile: buildUserProfileFromResumeText('Built Selenium automated tests.'),
+  });
+
+  const merged = mergeMasterProfilesForResumes(remote, null, [{...oldResume, version: 2}]);
+
+  assert.equal(merged, null);
 });

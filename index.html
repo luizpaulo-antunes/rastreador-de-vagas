@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
   <div class="app-shell">
@@ -193,8 +193,8 @@
       <section class="resume-onboarding-intro" id="resumeOnboardingIntro" role="status" aria-live="polite" hidden>
         <span class="resume-onboarding-step">ÚLTIMA ETAPA</span>
         <div>
-          <h3>Envie seu currículo para começar</h3>
-          <p>O app lê o PDF no seu aparelho, monta seu perfil profissional e usa esse perfil para avaliar a aderência das vagas. Os dados de outra conta nunca são reutilizados.</p>
+          <h3>Envie seus currículos para começar</h3>
+          <p>Você pode selecionar as versões em português e inglês juntas. O app lê cada PDF no seu aparelho e reúne as experiências em um perfil profissional da sua conta.</p>
         </div>
         <button class="text-button resume-onboarding-account" id="resumeOnboardingAccountBtn" type="button">Conta ou sair</button>
       </section>
@@ -202,7 +202,7 @@
         <div class="resume-intro-icon" aria-hidden="true">PDF</div>
         <div>
           <h3>Suas versões, em qualquer aparelho</h3>
-          <p>Envie, substitua e baixe PDFs privados vinculados à sua conta.</p>
+          <p>Guarde versões em português, inglês ou espanhol e baixe a mais adequada para cada vaga.</p>
         </div>
       </section>
       <p class="resume-privacy-note"><strong>Privado por conta:</strong> os PDFs não entram no cache público do app e só podem ser acessados depois do login.</p>
@@ -236,16 +236,17 @@
         <p class="resume-offline-note" id="resumeOfflineNotice" role="status" hidden>Você está offline. Conecte-se para baixar ou alterar seus currículos.</p>
 
         <form class="resume-upload-form" id="resumeUploadForm" novalidate hidden>
-          <div class="resume-upload-heading"><div><p class="eyebrow">NOVA VERSÃO</p><h3>Enviar currículo</h3></div><span>PDF · até 5 MB</span></div>
-          <label for="resumeUploadFile">
-            <span>Arquivo PDF</span>
-            <input id="resumeUploadFile" type="file" accept="application/pdf,.pdf" aria-describedby="resumeSelectedFile resumeFileError">
-            <small class="field-hint" id="resumeSelectedFile">PDF de até 5 MB.</small>
+          <div class="resume-upload-heading"><div><p class="eyebrow">NOVAS VERSÕES</p><h3>Enviar currículos</h3></div><span>Até 5 PDFs · 5 MB cada</span></div>
+          <div class="resume-file-field">
+            <label for="resumeUploadFile">Arquivos PDF</label>
+            <input id="resumeUploadFile" type="file" accept="application/pdf,.pdf" multiple aria-describedby="resumeSelectedFile resumeSelectedFiles resumeFileError">
+            <small class="field-hint" id="resumeSelectedFile">Selecione até 5 PDFs de uma vez.</small>
+            <ul class="resume-selected-files" id="resumeSelectedFiles" aria-label="Arquivos selecionados" hidden></ul>
             <small class="field-error" id="resumeFileError" role="alert" aria-live="assertive" hidden></small>
-          </label>
+          </div>
           <div class="form-grid">
-            <label>Nome da versão<input id="resumeTitle" type="text" maxlength="120" placeholder="Ex.: Senior QA · Playwright" required></label>
-            <label>Idioma
+            <label>Nome da versão <span class="optional-label">envio único</span><input id="resumeTitle" type="text" maxlength="120" placeholder="Ex.: Senior QA · Playwright"></label>
+            <label>Idioma padrão <span class="optional-label">sem marcador no nome</span>
               <select id="resumeLanguage">
                 <option value="pt-BR">Português (Brasil)</option>
                 <option value="en">English</option>
@@ -255,6 +256,8 @@
             </label>
             <label class="span-2">Cargo-alvo <span class="optional-label">opcional</span><input id="resumeTargetRole" type="text" maxlength="160" placeholder="Ex.: Senior QA Automation Engineer"></label>
           </div>
+          <p class="resume-batch-hint">Com vários arquivos, revise o nome e o idioma de cada versão abaixo. Marcadores como PTBR, EN, English ou ES são apenas sugestões iniciais.</p>
+          <p class="resume-upload-progress" id="resumeUploadProgress" role="status" aria-live="polite" aria-atomic="true" hidden></p>
           <div class="resume-form-actions">
             <button class="secondary-button" id="resumeCancelUploadBtn" type="button">Cancelar</button>
             <button class="primary-button" id="resumeUploadSubmit" type="submit">Enviar PDF</button>
@@ -269,7 +272,7 @@
           <p>Adicione a primeira versão para baixar quando surgir uma vaga.</p>
         </div>
         <div class="resume-list" id="personalResumeList"></div>
-        <p class="resume-help"><strong>Perfil personalizado:</strong> o currículo principal é lido no seu aparelho e passa a ser a base da análise de aderência. Ao substituí-lo, o perfil também é atualizado.</p>
+        <p class="resume-help"><strong>Perfil personalizado:</strong> cada currículo enviado acrescenta evidências ao seu perfil profissional. Assim, versões em idiomas diferentes se complementam na análise de aderência.</p>
       </section>
 
       <input id="resumeReplaceFile" type="file" accept="application/pdf,.pdf" hidden>
@@ -429,6 +432,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

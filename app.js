@@ -1,4 +1,4 @@
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=11';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=12';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -7,14 +7,23 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=11';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=11';
-import {createUserStorage} from './user-storage.js?v=11';
-import {createResumeService} from './resume-service.js?v=11';
-import {createResumeLibrary} from './resume-library.js?v=11';
-import {extractPdfText} from './resume-pdf.js?v=11';
-import {buildUserProfileFromResumeText} from './user-profile.js?v=11';
-import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=11';
+} from './auth-utils.js?v=12';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=12';
+import {createUserStorage} from './user-storage.js?v=12';
+import {createResumeService} from './resume-service.js?v=12';
+import {createResumeLibrary} from './resume-library.js?v=12';
+import {createProfileService} from './profile-service.js?v=12';
+import {resumeLanguageLabel} from './resume-utils.js?v=12';
+import {extractPdfText} from './resume-pdf.js?v=12';
+import {
+  buildUserProfileFromResumeText,
+  masterProfileHasResume,
+  mergeMasterProfiles,
+  mergeMasterProfilesForResumes,
+  reconcileMasterProfileResumes,
+  upsertResumeProfile
+} from './user-profile.js?v=12';
+import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=12';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -77,7 +86,14 @@ let dataScopeVersion = 0;
 let lastAnalysis = null;
 let resumeLibrary = null;
 let resumeService = null;
-let profileHydration = null;
+let profileService = null;
+let profileHydrations = new Map();
+let profileWriteQueue = Promise.resolve();
+let profileRevision = 0;
+let profileCloudStatus = 'idle';
+let pendingResumeLibraryState = null;
+let profileSyncPending = false;
+let authoritativeResumeState = null;
 
 function saveLocalRecords() {
   if (!userStorage.saveRecords(records)) showToast('Não foi possível salvar neste aparelho.');
@@ -150,7 +166,13 @@ function setupSelects() {
 
 function updateResumeOptions(resumes = []) {
   const historical = records.map(record => record.resumeUsed).filter(Boolean);
-  const personal = resumes.map(resume => resume.title).filter(Boolean);
+  const personal = resumes
+    .filter(resume => resume?.title)
+    .map(resume => {
+      const language = resumeLanguageLabel(resume.language_code);
+      const target = String(resume.target_role || '').trim();
+      return `${resume.title} — ${language}${target ? ` · ${target}` : ''}`;
+    });
   OPTIONS.resumeUsed = [...new Set([...LEGACY_RESUME_OPTIONS, ...personal, ...historical])];
   populateSelect('resumeUsed', OPTIONS.resumeUsed);
 }
@@ -341,20 +363,21 @@ function activeProfile() {
 function displayProfile(profile) {
   if (!profile) return null;
   if (profile.name) return profile;
-  const source = profile.sourceResume || {};
   const detected = Number(profile.stats?.detectedSkillCount || 0);
+  const resumeCount = Number(profile.stats?.resumeCount || (profile.sourceResume ? 1 : 0));
+  const sourceCount = Number(profile.stats?.sourceCount || Math.max(1, resumeCount));
   const email = session?.user?.email || 'Perfil profissional';
   return {
     ...profile,
     name: session?.user?.user_metadata?.full_name || email.split('@')[0],
-    headline: source.targetRole || 'Perfil profissional extraído do currículo',
-    summary: `Perfil criado localmente a partir de “${source.title || 'currículo principal'}”, com ${detected} competências identificadas. Revise as evidências antes de usar a pontuação em uma candidatura.`,
+    headline: 'Perfil-base privado para análise de aderência',
+    summary: `Base consolidada com ${detected} competências identificadas em ${sourceCount} ${sourceCount === 1 ? 'fonte privada' : 'fontes privadas'}. Versões em português, inglês e adaptadas complementam o perfil sem apagar evidências anteriores.`,
     updatedAt: profile.generatedAt ? formatDate(profile.generatedAt.slice(0, 10)) : 'agora',
     facts: [
       {label: 'Experiência', value: profile.seniority?.yearsLabel || 'Não informada'},
       {label: 'Competências', value: `${detected} identificadas`},
-      {label: 'Currículo', value: source.title || 'Principal'},
-      {label: 'Privacidade', value: 'Análise local'}
+      {label: 'Currículos', value: `${resumeCount} ${resumeCount === 1 ? 'versão' : 'versões'}`},
+      {label: 'Privacidade', value: 'Por conta'}
     ],
     experience: []
   };
@@ -382,8 +405,8 @@ function renderProfileAccess() {
   });
   $('#profileSignInBtn').hidden = Boolean(session);
   $('#profileUnavailableMessage').textContent = session
-    ? 'Envie um currículo principal para criar sua base privada de competências e liberar a análise de aderência.'
-    : 'Entre e envie seu currículo. O app criará uma base privada para comparar suas experiências com cada vaga.';
+    ? 'Envie um ou mais currículos para criar sua base privada. Versões PT, EN e adaptadas somam evidências ao mesmo perfil.'
+    : 'Entre e envie seus currículos. O app criará uma base privada por conta para comparar suas experiências com cada vaga.';
   if (allowed) renderBaseProfile();
 }
 
@@ -399,7 +422,7 @@ function renderBaseProfile() {
   $('#profileSkillGroups').innerHTML = visibleSkillsByGroup(profile.skillCatalog).map(group => `<section class="profile-skill-group"><h3>${escapeHtml(group.name)}</h3><div class="profile-skill-list">${group.skills.map(skill => `<span class="profile-skill" title="${escapeHtml(skill.evidence)}">${escapeHtml(skill.label)}${skill.years ? ` · ${escapeHtml(skill.years)}` : ''}</span>`).join('')}</div></section>`).join('');
   $('#profileExperience').innerHTML = (profile.experience || []).length
     ? profile.experience.map(item => `<article class="profile-role"><div class="profile-role-head"><strong>${escapeHtml(item.company)}</strong><time>${escapeHtml(item.period)}</time></div><h4>${escapeHtml(item.role)}</h4><p>${escapeHtml(item.summary)}</p></article>`).join('')
-    : '<p class="empty-inline">As experiências são representadas pelas evidências encontradas no currículo principal.</p>';
+    : '<p class="empty-inline">As experiências são representadas pelas evidências consolidadas de todas as versões enviadas.</p>';
 }
 
 async function prepareProfileFromResumeFile({file, title, languageCode, targetRole}) {
@@ -415,53 +438,104 @@ async function prepareProfileFromResumeFile({file, title, languageCode, targetRo
   };
 }
 
-function profileMatchesResume(profile, resume) {
-  return Boolean(profile && resume)
-    && profile.sourceResume?.id === resume.id
-    && Number(profile.sourceResume?.version || 0) === Number(resume.version || 1);
+function queueProfileWrite(action) {
+  const next = profileWriteQueue.catch(() => undefined).then(action);
+  profileWriteQueue = next.catch(() => undefined);
+  return next;
 }
 
-function currentPrimaryResume() {
-  const resumes = resumeLibrary?.getResumes?.() || [];
-  return resumes.find(item => item.is_primary) || resumes[0] || null;
+function authoritativeResumesFor(userId) {
+  return authoritativeResumeState?.userId === userId
+    ? authoritativeResumeState.resumes
+    : null;
 }
 
-async function storePreparedProfile({profile, resume, userId}) {
-  const currentPrimary = currentPrimaryResume();
-  if (!profile
-    || session?.user?.id !== userId
-    || !resume?.is_primary
-    || !profileMatchesResume({sourceResume: {id: resume.id, version: resume.version}}, currentPrimary)) return false;
-  const nextProfile = {
-    ...profile,
-    generatedAt: new Date().toISOString(),
-    sourceResume: {
-      ...(profile.sourceResume || {}),
-      id: resume.id,
-      version: Number(resume.version || 1),
-      title: resume.title,
-      languageCode: resume.language_code,
-      targetRole: resume.target_role || ''
-    }
-  };
+async function persistMasterProfile(nextProfile, userId, {syncCloud = true} = {}) {
+  if (session?.user?.id !== userId) return false;
   if (!userStorage.saveProfile(nextProfile)) {
     const error = new Error('Não foi possível salvar o perfil criado neste aparelho.');
     error.code = 'profile_storage_failed';
     throw error;
   }
   userProfile = nextProfile;
+  profileRevision += 1;
   renderProfileAccess();
+  if (syncCloud && profileService) {
+    const synced = await syncProfileNow({userId, profile: nextProfile});
+    if (!synced) showToast('Perfil salvo neste aparelho, mas ainda não sincronizado.');
+  }
   return true;
+}
+
+async function syncProfileNow({userId = session?.user?.id, profile = userProfile} = {}) {
+  if (profileCloudStatus === 'loading') {
+    profileSyncPending = true;
+    return false;
+  }
+  if (!profileService || !resumeService || !userId || session?.user?.id !== userId || !navigator.onLine) {
+    profileSyncPending = true;
+    return false;
+  }
+  const scopeVersion = dataScopeVersion;
+  try {
+    // Always re-read the private table before saving. The in-memory library is
+    // only a UI cache and can be stale when another device deletes/replaces a
+    // PDF or while a batch upload is still notifying its final state.
+    const currentResumes = (await resumeService.list(userId)).filter(item => item.is_ready !== false);
+    if (!isCurrentDataScope(userId, scopeVersion)) return false;
+    authoritativeResumeState = {userId, resumes: currentResumes};
+    const remote = await profileService.load(userId);
+    if (!isCurrentDataScope(userId, scopeVersion)) return false;
+    const merged = mergeMasterProfilesForResumes(remote, profile, currentResumes);
+    if (!merged) {
+      await profileService.clear(userId);
+      if (!isCurrentDataScope(userId, scopeVersion)) return false;
+      userStorage.saveProfile(null);
+      userProfile = null;
+      profileRevision += 1;
+      profileSyncPending = false;
+      renderProfileAccess();
+      return true;
+    }
+    const saved = await profileService.save({userId, profile: merged});
+    if (!isCurrentDataScope(userId, scopeVersion)) return false;
+    userStorage.saveProfile(saved);
+    userProfile = saved;
+    profileRevision += 1;
+    profileSyncPending = false;
+    renderProfileAccess();
+    return true;
+  } catch (error) {
+    profileSyncPending = true;
+    console.warn('Não foi possível sincronizar o perfil-base.', error);
+    return false;
+  }
+}
+
+async function storePreparedProfile({profile, resume, userId}) {
+  return queueProfileWrite(async () => {
+    const currentResumes = (resumeLibrary?.getResumes?.() || []).filter(item => item.is_ready !== false);
+    const currentResume = currentResumes.find(item => item.id === resume?.id);
+    if (!profile
+      || session?.user?.id !== userId
+      || !currentResume
+      || Number(currentResume.version || 1) !== Number(resume.version || 1)) return false;
+    // Batch upload prepares the profile before its final state notification.
+    // The library's in-memory list already contains the committed row and is
+    // therefore safe to use as the current authority for this write.
+    authoritativeResumeState = {userId, resumes: currentResumes};
+    const nextProfile = upsertResumeProfile(userProfile, {profile, resume: currentResume});
+    return persistMasterProfile(nextProfile, userId);
+  });
 }
 
 async function ensureProfileForResume(resume) {
   const userId = session?.user?.id;
   const scopeVersion = dataScopeVersion;
-  if (!userId || !resumeService || !resume || profileMatchesResume(userProfile, resume)) return;
+  if (!userId || !resumeService || !resume || masterProfileHasResume(userProfile, resume)) return;
   const resumeVersion = Number(resume.version || 1);
-  if (profileHydration?.userId === userId
-    && profileHydration.resumeId === resume.id
-    && profileHydration.resumeVersion === resumeVersion) return profileHydration.promise;
+  const hydrationKey = `${userId}:${resume.id}:${resumeVersion}`;
+  if (profileHydrations.has(hydrationKey)) return profileHydrations.get(hydrationKey);
 
   const promise = (async () => {
     try {
@@ -476,20 +550,25 @@ async function ensureProfileForResume(resume) {
       if (!isCurrentDataScope(userId, scopeVersion)) return;
       const stored = await storePreparedProfile({profile, resume, userId});
       if (!isCurrentDataScope(userId, scopeVersion)) return;
-      const currentPrimary = currentPrimaryResume();
-      if (stored && profileMatchesResume(userProfile, currentPrimary)) {
+      if (stored) {
         resumeLibrary?.setOnboardingRequired(false);
-        showToast('Perfil criado a partir do seu currículo.');
+        showToast('Perfil-base atualizado com este currículo.');
       }
     } catch (error) {
       if (isCurrentDataScope(userId, scopeVersion)) resumeLibrary?.showError(error);
     }
   })();
-  profileHydration = {userId, resumeId: resume.id, resumeVersion, promise};
+  profileHydrations.set(hydrationKey, promise);
   try {
     await promise;
   } finally {
-    if (profileHydration?.promise === promise) profileHydration = null;
+    if (profileHydrations.get(hydrationKey) === promise) profileHydrations.delete(hydrationKey);
+  }
+}
+
+async function ensureProfilesForResumes(resumes) {
+  for (const resume of resumes) {
+    if (!masterProfileHasResume(userProfile, resume)) await ensureProfileForResume(resume);
   }
 }
 
@@ -500,20 +579,32 @@ function handleResumeLibraryState({loaded, resumes, userId}) {
   }
   if (accountView === 'update-password') return;
   if (!loaded) return;
-  const primary = resumes.find(resume => resume.is_primary) || resumes[0];
-  if (!primary) {
+  authoritativeResumeState = {userId, resumes: [...resumes]};
+  if (profileCloudStatus === 'loading') {
+    pendingResumeLibraryState = {loaded, resumes, userId};
+    return;
+  }
+  pendingResumeLibraryState = null;
+  if (!resumes.length) {
+    const reconciled = reconcileMasterProfileResumes(userProfile, []);
+    if (reconciled !== userProfile) void queueProfileWrite(() => persistMasterProfile(reconciled, userId));
+    else if (profileSyncPending) void queueProfileWrite(() => syncProfileNow({userId, profile: reconciled}));
     if (accountDialog.open) accountDialog.close();
     resumeLibrary?.setOnboardingRequired(true);
     return;
   }
-  if (profileMatchesResume(userProfile, primary)) {
+  const reconciled = reconcileMasterProfileResumes(userProfile, resumes);
+  if (reconciled !== userProfile) void queueProfileWrite(() => persistMasterProfile(reconciled, userId));
+  else if (profileSyncPending) void queueProfileWrite(() => syncProfileNow({userId, profile: reconciled}));
+  const missing = resumes.filter(resume => !masterProfileHasResume(reconciled, resume));
+  if (reconciled) {
     resumeLibrary?.setOnboardingRequired(false);
     renderProfileAccess();
-    return;
+  } else {
+    if (accountDialog.open) accountDialog.close();
+    resumeLibrary?.setOnboardingRequired(true);
   }
-  if (accountDialog.open) accountDialog.close();
-  resumeLibrary?.setOnboardingRequired(true);
-  void ensureProfileForResume(primary);
+  if (missing.length) void ensureProfilesForResumes(missing);
 }
 
 function requireResumeUntilChecked() {
@@ -653,7 +744,12 @@ function switchDataContext(nextSession) {
   outbox = snapshot.outbox;
   analysisDraft = snapshot.analysisDraft;
   userProfile = snapshot.profile;
-  profileHydration = null;
+  profileHydrations = new Map();
+  profileRevision += 1;
+  profileCloudStatus = nextUserId ? 'loading' : 'idle';
+  pendingResumeLibraryState = null;
+  profileSyncPending = false;
+  authoritativeResumeState = null;
   lastAnalysis = null;
   $('#analysisJobTitle').value = analysisDraft?.title || '';
   $('#analysisJobDescription').value = analysisDraft?.description || '';
@@ -672,15 +768,54 @@ function switchDataContext(nextSession) {
 
 function applySession(nextSession, {refreshResumes = true} = {}) {
   session = nextSession || null;
-  switchDataContext(session);
+  const contextChanged = switchDataContext(session);
   resumeLibrary?.handleAuthChange({refresh: refreshResumes});
   renderProfileAccess();
+  if (session && (contextChanged || profileCloudStatus === 'idle')) {
+    profileCloudStatus = 'loading';
+    void loadCloudProfile(session.user.id, dataScopeVersion);
+  }
 }
 
 function isCurrentDataScope(userId, scopeVersion) {
   return dataScopeVersion === scopeVersion
     && userStorage.activeUserId === userId
     && session?.user?.id === userId;
+}
+
+async function loadCloudProfile(userId, scopeVersion) {
+  if (!profileService || !isCurrentDataScope(userId, scopeVersion)) return;
+  const revisionAtStart = profileRevision;
+  try {
+    const cloudProfile = await profileService.load(userId);
+    if (!isCurrentDataScope(userId, scopeVersion) || revisionAtStart !== profileRevision) return;
+    if (cloudProfile || userProfile) {
+      const currentResumes = authoritativeResumesFor(userId);
+      const merged = currentResumes
+        ? mergeMasterProfilesForResumes(cloudProfile, userProfile, currentResumes)
+        : mergeMasterProfiles(cloudProfile, userProfile) || cloudProfile || userProfile;
+      userStorage.saveProfile(merged);
+      userProfile = merged;
+      profileRevision += 1;
+      renderProfileAccess();
+      // Upload only after the private resume list has been loaded. The retry
+      // path below will reconcile again before saving, so deleted sources can
+      // never be resurrected by a stale cache or another device.
+      profileSyncPending = JSON.stringify(cloudProfile) !== JSON.stringify(merged);
+    }
+  } catch (error) {
+    // The PDFs remain the source of truth and can rebuild the profile even if
+    // the optional cloud snapshot is temporarily unavailable.
+    console.warn('Não foi possível carregar o perfil-base da nuvem.', error);
+  } finally {
+    if (isCurrentDataScope(userId, scopeVersion)) {
+      profileCloudStatus = 'loaded';
+      const resumeState = pendingResumeLibraryState;
+      pendingResumeLibraryState = null;
+      if (resumeState) handleResumeLibraryState(resumeState);
+      else if (profileSyncPending) void queueProfileWrite(() => syncProfileNow({userId}));
+    }
+  }
 }
 
 async function initCloud() {
@@ -1159,6 +1294,8 @@ async function syncFromCloud() {
     }
     if (!isCurrentDataScope(userId, scopeVersion)) return false;
     render();
+    const profileSynced = await syncProfileNow({userId});
+    if (!profileSynced && profileSyncPending) throw new Error('Pending profile changes');
     setSyncState('online', 'Sincronizado');
     return true;
   } catch {
@@ -1339,6 +1476,7 @@ function setupEvents() {
 async function init() {
   setupSelects();
   resumeService = createResumeService({getClient: () => supabase});
+  profileService = createProfileService({getClient: () => supabase});
   resumeLibrary = createResumeLibrary({
     document,
     service: resumeService,

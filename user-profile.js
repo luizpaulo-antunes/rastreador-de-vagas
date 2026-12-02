@@ -1,4 +1,4 @@
-import {SKILL_CATALOG} from './profile-data.js?v=11';
+import {SKILL_CATALOG} from './profile-data.js?v=12';
 
 const ACTION_TERMS = [
   'built', 'created', 'developed', 'designed', 'implemented', 'maintained', 'automated', 'tested', 'validated', 'used', 'worked with',
@@ -291,3 +291,228 @@ export function buildUserProfileFromResumeText(resumeText, options = {}) {
 }
 
 export const createUserProfileFromResumeText = buildUserProfileFromResumeText;
+
+const PROFILE_LEVEL_RANK = {
+  gap: 0,
+  exposure: 1,
+  recent: 2,
+  b2: 2,
+  working: 3,
+  strong: 4,
+  expert: 5,
+};
+
+const SENIORITY_LEVEL_RANK = {unknown: 0, junior: 1, mid: 2, senior: 3};
+const CONFIDENCE_RANK = {low: 1, medium: 2, high: 3};
+
+function validGeneratedProfile(profile) {
+  return Boolean(profile)
+    && profile.source === 'resume-text'
+    && Number(profile.schemaVersion) >= 1
+    && Array.isArray(profile.skillCatalog);
+}
+
+function sourceProfileEntry(source) {
+  const profile = source?.profile;
+  if (!source?.id || !validGeneratedProfile(profile)) return null;
+  return {
+    id: String(source.id),
+    kind: source.kind === 'curated' ? 'curated' : 'resume',
+    ...(source.resumeId ? {resumeId: String(source.resumeId)} : {}),
+    ...(Number.isFinite(Number(source.resumeVersion)) ? {resumeVersion: Number(source.resumeVersion)} : {}),
+    title: String(source.title || 'Currículo').slice(0, 120),
+    languageCode: String(source.languageCode || 'other').slice(0, 16),
+    targetRole: String(source.targetRole || '').slice(0, 160),
+    updatedAt: source.updatedAt || new Date().toISOString(),
+    profile,
+  };
+}
+
+function yearsValue(value) {
+  const match = String(value || '').match(/\d{1,2}/);
+  return match ? Number(match[0]) : -1;
+}
+
+function strongerSkill(left, right) {
+  if (!left) return right;
+  if (!right) return left;
+  const leftRank = PROFILE_LEVEL_RANK[left.level] ?? 0;
+  const rightRank = PROFILE_LEVEL_RANK[right.level] ?? 0;
+  if (rightRank !== leftRank) return rightRank > leftRank ? right : left;
+  return yearsValue(right.years) > yearsValue(left.years) ? right : left;
+}
+
+function mergedSkill(skillId, sources) {
+  const candidates = sources
+    .map(source => source.profile.skillCatalog.find(skill => skill.id === skillId))
+    .filter(Boolean);
+  const strongest = candidates.reduce(strongerSkill, null);
+  if (!strongest) return null;
+  const evidence = [...new Set(candidates
+    .filter(candidate => (PROFILE_LEVEL_RANK[candidate.level] ?? 0) > 0)
+    .map(candidate => String(candidate.evidence || '').trim())
+    .filter(Boolean))]
+    .slice(0, 3)
+    .join(' | ');
+  return {
+    ...strongest,
+    ...(evidence ? {evidence} : {}),
+  };
+}
+
+function mergedSeniority(sources) {
+  const candidates = sources.map(source => source.profile.seniority).filter(Boolean);
+  if (!candidates.length) return null;
+  return candidates.reduce((best, candidate) => {
+    if (!best) return candidate;
+    const bestYears = Number(best.years);
+    const candidateYears = Number(candidate.years);
+    const bestHasYears = Number.isFinite(bestYears);
+    const candidateHasYears = Number.isFinite(candidateYears);
+    if (candidateHasYears !== bestHasYears) return candidateHasYears ? candidate : best;
+    if (candidateHasYears && candidateYears !== bestYears) return candidateYears > bestYears ? candidate : best;
+    const levelDifference = (SENIORITY_LEVEL_RANK[candidate.level] ?? 0) - (SENIORITY_LEVEL_RANK[best.level] ?? 0);
+    if (levelDifference) return levelDifference > 0 ? candidate : best;
+    return (CONFIDENCE_RANK[candidate.confidence] ?? 0) > (CONFIDENCE_RANK[best.confidence] ?? 0) ? candidate : best;
+  }, null);
+}
+
+/**
+ * Rebuilds the private canonical profile from independent evidence sources.
+ * A PDF being marked as primary only controls which document is offered by
+ * default; it never changes or erases the accumulated fit profile.
+ */
+export function buildMasterProfile(rawSources, options = {}) {
+  const sources = (Array.isArray(rawSources) ? rawSources : []).map(sourceProfileEntry).filter(Boolean);
+  if (!sources.length) return null;
+  const taxonomy = Array.isArray(options.skillCatalog) ? options.skillCatalog : SKILL_CATALOG;
+  const skillCatalog = taxonomy.map(skill => mergedSkill(skill.id, sources) || personalizedSkill(skill, null));
+  const detectedSkillCount = skillCatalog.filter(skill => skill.level !== 'gap').length;
+  const presentationSource = sources.find(source => source.kind === 'curated')?.profile
+    || sources.map(source => source.profile).find(profile => profile.name)
+    || {};
+  return {
+    schemaVersion: 2,
+    source: 'resume-library',
+    generatedAt: new Date().toISOString(),
+    sources,
+    seniority: mergedSeniority(sources),
+    skillCatalog,
+    stats: {
+      taxonomySize: skillCatalog.length,
+      detectedSkillCount,
+      gapCount: skillCatalog.length - detectedSkillCount,
+      sourceCount: sources.length,
+      resumeCount: sources.filter(source => source.kind === 'resume').length,
+    },
+    ...Object.fromEntries(['name', 'headline', 'summary', 'facts', 'experience']
+      .filter(key => presentationSource[key] !== undefined)
+      .map(key => [key, presentationSource[key]])),
+  };
+}
+
+function existingSources(profile) {
+  if (profile?.source === 'resume-library' && Array.isArray(profile.sources)) return profile.sources;
+  if (validGeneratedProfile(profile) && profile.sourceResume?.id) {
+    return [{
+      id: `resume:${profile.sourceResume.id}`,
+      kind: 'resume',
+      resumeId: profile.sourceResume.id,
+      resumeVersion: Number(profile.sourceResume.version || 1),
+      title: profile.sourceResume.title,
+      languageCode: profile.sourceResume.languageCode,
+      targetRole: profile.sourceResume.targetRole,
+      updatedAt: profile.generatedAt,
+      profile,
+    }];
+  }
+  return [];
+}
+
+export function upsertMasterProfileSource(masterProfile, rawSource, options = {}) {
+  const source = sourceProfileEntry(rawSource);
+  if (!source) throw new TypeError('A fonte do perfil é inválida.');
+  const sources = existingSources(masterProfile).filter(item => String(item.id) !== source.id);
+  sources.push(source);
+  return buildMasterProfile(sources, options);
+}
+
+export function mergeMasterProfiles(firstProfile, secondProfile, options = {}) {
+  const byId = new Map();
+  for (const source of [...existingSources(firstProfile), ...existingSources(secondProfile)]) {
+    const normalized = sourceProfileEntry(source);
+    if (!normalized) continue;
+    const previous = byId.get(normalized.id);
+    if (!previous) {
+      byId.set(normalized.id, normalized);
+      continue;
+    }
+    const previousVersion = Number(previous.resumeVersion || 0);
+    const nextVersion = Number(normalized.resumeVersion || 0);
+    const previousTime = new Date(previous.updatedAt || 0).getTime();
+    const nextTime = new Date(normalized.updatedAt || 0).getTime();
+    if (nextVersion > previousVersion || (nextVersion === previousVersion && nextTime >= previousTime)) {
+      byId.set(normalized.id, normalized);
+    }
+  }
+  return buildMasterProfile([...byId.values()], options);
+}
+
+/**
+ * Merges local/cloud snapshots and then applies the authenticated resume list
+ * as the authority. This prevents a stale device or cloud snapshot from
+ * restoring evidence derived from a PDF that was deleted or replaced.
+ */
+export function mergeMasterProfilesForResumes(firstProfile, secondProfile, resumes, options = {}) {
+  const merged = mergeMasterProfiles(firstProfile, secondProfile, options);
+  return reconcileMasterProfileResumes(merged, resumes, options);
+}
+
+export function upsertResumeProfile(masterProfile, {resume, profile}, options = {}) {
+  if (!resume?.id) throw new TypeError('O currículo da fonte é obrigatório.');
+  return upsertMasterProfileSource(masterProfile, {
+    id: `resume:${resume.id}`,
+    kind: 'resume',
+    resumeId: resume.id,
+    resumeVersion: Number(resume.version || 1),
+    title: resume.title,
+    languageCode: resume.language_code,
+    targetRole: resume.target_role || '',
+    updatedAt: resume.updated_at || resume.uploaded_at || new Date().toISOString(),
+    profile,
+  }, options);
+}
+
+export function reconcileMasterProfileResumes(masterProfile, resumes, options = {}) {
+  const readyById = new Map((Array.isArray(resumes) ? resumes : [])
+    .filter(resume => resume?.id && resume.is_ready !== false)
+    .map(resume => [String(resume.id), Number(resume.version || 1)]));
+  if (validGeneratedProfile(masterProfile) && masterProfile.sourceResume?.id) {
+    const version = readyById.get(String(masterProfile.sourceResume.id));
+    return version !== undefined && version === Number(masterProfile.sourceResume.version || 1)
+      ? masterProfile
+      : null;
+  }
+  if (masterProfile?.source !== 'resume-library') return masterProfile || null;
+  const sources = existingSources(masterProfile).filter(source => {
+    if (source.kind !== 'resume') return true;
+    const version = readyById.get(String(source.resumeId));
+    return version !== undefined && version === Number(source.resumeVersion || 1);
+  });
+  if (sources.length === existingSources(masterProfile).length) return masterProfile;
+  return buildMasterProfile(sources, options);
+}
+
+export function masterProfileHasResume(masterProfile, resume) {
+  if (!resume?.id) return false;
+  if (masterProfile?.source !== 'resume-library') return profileMatchesResumeVersion(masterProfile, resume);
+  return masterProfile.sources?.some(source => source.kind === 'resume'
+    && String(source.resumeId) === String(resume.id)
+    && Number(source.resumeVersion || 1) === Number(resume.version || 1));
+}
+
+function profileMatchesResumeVersion(profile, resume) {
+  return validGeneratedProfile(profile)
+    && String(profile.sourceResume?.id || '') === String(resume.id)
+    && Number(profile.sourceResume?.version || 1) === Number(resume.version || 1);
+}

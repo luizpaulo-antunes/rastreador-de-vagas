@@ -1,4 +1,5 @@
--- Execute este arquivo uma única vez no SQL Editor do Supabase.
+-- Execute a versão atual deste arquivo no SQL Editor do Supabase.
+-- O script é idempotente: pode ser executado novamente quando o app ganhar recursos.
 create table if not exists public.job_applications (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -269,3 +270,110 @@ create policy "Users delete own resume PDFs" on storage.objects
     and owner_id = (select auth.uid()::text)
     and (storage.foldername(name))[1] = (select auth.uid()::text)
   );
+
+-- Perfil-mestre privado. Há exatamente um perfil estruturado por conta,
+-- independentemente da quantidade ou do idioma dos currículos enviados.
+create table if not exists public.user_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  profile_schema_version smallint not null,
+  source_type text not null,
+  source_metadata jsonb not null default '{}'::jsonb,
+  profile_data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint user_profiles_schema_version_range
+    check (profile_schema_version between 1 and 100),
+  constraint user_profiles_source_type_length
+    check (char_length(btrim(source_type)) between 1 and 64),
+  constraint user_profiles_metadata_object
+    check (jsonb_typeof(source_metadata) = 'object'),
+  constraint user_profiles_metadata_size
+    check (octet_length(source_metadata::text) <= 32768),
+  constraint user_profiles_profile_object
+    check (jsonb_typeof(profile_data) = 'object'),
+  constraint user_profiles_profile_size
+    check (octet_length(profile_data::text) <= 1048576),
+  constraint user_profiles_schema_matches_payload
+    check (
+      case
+        when jsonb_typeof(profile_data -> 'schemaVersion') = 'number'
+          then (profile_data ->> 'schemaVersion')::numeric = profile_schema_version
+        else false
+      end
+    ),
+  constraint user_profiles_source_matches_payload
+    check (
+      case
+        when jsonb_typeof(profile_data -> 'source') = 'string'
+          then profile_data ->> 'source' = source_type
+        else false
+      end
+    ),
+  constraint user_profiles_skill_catalog_array
+    check (
+      case
+        when jsonb_typeof(profile_data -> 'skillCatalog') = 'array'
+          then jsonb_array_length(profile_data -> 'skillCatalog') <= 500
+        else false
+      end
+    )
+);
+
+alter table public.user_profiles enable row level security;
+
+drop policy if exists "Users read own profile" on public.user_profiles;
+create policy "Users read own profile" on public.user_profiles
+  for select to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users create own profile" on public.user_profiles;
+create policy "Users create own profile" on public.user_profiles
+  for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users update own profile" on public.user_profiles;
+create policy "Users update own profile" on public.user_profiles
+  for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users delete own profile" on public.user_profiles;
+create policy "Users delete own profile" on public.user_profiles
+  for delete to authenticated
+  using ((select auth.uid()) = user_id);
+
+revoke all on table public.user_profiles from anon;
+revoke all on table public.user_profiles from authenticated;
+grant select, delete on table public.user_profiles to authenticated;
+grant insert (user_id, profile_schema_version, source_type, source_metadata, profile_data)
+  on public.user_profiles to authenticated;
+grant update (user_id, profile_schema_version, source_type, source_metadata, profile_data)
+  on public.user_profiles to authenticated;
+
+create or replace function public.touch_user_profiles_updated_at()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  new.updated_at = pg_catalog.now();
+  return new;
+end;
+$$;
+
+revoke all on function public.touch_user_profiles_updated_at() from public;
+
+drop trigger if exists touch_user_profiles_updated_at on public.user_profiles;
+create trigger touch_user_profiles_updated_at
+  before update on public.user_profiles
+  for each row
+  execute function public.touch_user_profiles_updated_at();
+
+-- Confirmação visível no SQL Editor. DDL normalmente mostra "No rows returned";
+-- esta consulta final devolve uma linha para deixar claro que a estrutura existe.
+select
+  to_regclass('public.job_applications') is not null as vagas_ativas,
+  to_regclass('public.user_resumes') is not null as curriculos_ativos,
+  to_regclass('public.user_profiles') is not null as perfis_ativos,
+  exists (select 1 from storage.buckets where id = 'user-resumes' and public = false) as bucket_privado_ativo;

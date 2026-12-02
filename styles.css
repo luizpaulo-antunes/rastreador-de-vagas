@@ -228,10 +228,25 @@ legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1
 .resume-upload-form { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--accent-border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent-surface) 40%, var(--surface)); }
 .resume-upload-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
 .resume-upload-heading h3 { margin: 0; font-size: 17px; }
-.resume-upload-heading > span { color: var(--ink-tertiary); font-size: 11px; white-space: nowrap; }
+.resume-upload-heading > span { color: var(--ink-secondary); font-size: 11px; white-space: nowrap; }
+.resume-file-field { display: grid; gap: 7px; }
+.resume-file-field > label { font-size: 13px; font-weight: 700; }
 .resume-upload-form input[type="file"] { min-height: 56px; padding: 8px; }
 .resume-upload-form input[type="file"]::file-selector-button { min-height: 44px; margin-right: 10px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--surface); font-weight: 700; cursor: pointer; }
-.optional-label { color: var(--ink-tertiary); font-size: 10px; font-weight: 600; }
+.resume-selected-files { display: grid; gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
+.resume-selected-files[hidden] { display: none; }
+.resume-selected-files li { display: grid; gap: 7px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised); }
+.resume-selected-file-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.resume-selected-file-head strong { overflow-wrap: anywhere; font-size: 12px; }
+.resume-selected-file-head > span { color: var(--ink-secondary); font-size: 11px; white-space: nowrap; }
+.resume-selected-files small { color: var(--ink-secondary); font-size: 10px; }
+.resume-selected-file-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(132px, .6fr); gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.resume-selected-file-fields label { gap: 4px; font-size: 10px; }
+.resume-selected-file-fields input, .resume-selected-file-fields select { min-height: 44px; padding: 9px 10px; font-size: 12px; }
+.resume-batch-hint { margin: -4px 2px 0; color: var(--ink-secondary); font-size: 11px; line-height: 1.45; }
+.resume-upload-progress { margin: 0; padding: 10px 12px; border-radius: 10px; color: var(--accent-strong); background: var(--accent-surface); font-size: 12px; font-weight: 700; line-height: 1.4; }
+.resume-upload-progress[hidden] { display: none; }
+.optional-label { color: var(--ink-secondary); font-size: 10px; font-weight: 600; }
 .resume-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .resume-form-actions > button { min-width: 132px; }
 .resume-empty { border: 1px dashed var(--line); border-radius: var(--radius-md); background: var(--surface-soft); }
@@ -245,7 +260,7 @@ legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1
 .resume-featured .resume-file-icon { color: var(--accent-strong); background: var(--accent-surface); }
 .resume-card-copy { display: grid; min-width: 0; gap: 4px; }
 .resume-card-copy > span:not(.resume-card-top) { overflow: hidden; color: var(--ink-secondary); font-size: 12px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-.resume-card-copy small { color: var(--ink-tertiary); font-size: 10px; }
+.resume-card-copy small { color: var(--ink-secondary); font-size: 10px; }
 .resume-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; line-height: 1.25; }
 .resume-card-top strong { overflow-wrap: anywhere; }
 .resume-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 7px; border-radius: 999px; color: var(--accent-strong); background: var(--accent-surface); font-size: 9px; font-weight: 800; letter-spacing: .025em; text-transform: uppercase; }
@@ -339,6 +354,7 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
   .resume-library-heading .primary-button { width: 100%; }
   .resume-form-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .resume-form-actions > button { min-width: 0; }
+  .resume-selected-file-fields { grid-template-columns: 1fr; }
   .resume-card { grid-template-columns: 44px minmax(0, 1fr); padding: 12px; }
   .resume-file-icon { width: 44px; height: 44px; }
   .resume-card-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -10,7 +10,7 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Exportação JSON e CSV.
 - Onboarding obrigatório por conta: após entrar, cada pessoa envia o próprio currículo antes de usar o rastreador.
 - Biblioteca privada de currículos em PDF por conta, com upload, download, substituição, exclusão e versão principal.
-- Perfil profissional criado localmente a partir do currículo principal e analisador de aderência que pontua cada requisito reconhecido sem enviar o texto da vaga a terceiros.
+- Perfil profissional consolidado a partir de todas as versões enviadas e analisador de aderência que pontua cada requisito reconhecido sem enviar o texto da vaga a terceiros.
 - Recuperação de senha por e-mail, incluindo criação da nova senha no celular.
 - Instalação como app quando servido por HTTPS.
 
@@ -21,8 +21,9 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Os arquivos ficam em um bucket privado do Supabase e só são baixados após autenticação.
 - PDFs pessoais não são incluídos no cache público/offline da PWA.
 - O texto do PDF é lido no próprio navegador para criar um perfil isolado daquela conta. Em outro aparelho, o app baixa o PDF privado e recria esse perfil localmente.
+- O perfil-mestre combina as evidências de todas as versões PT/EN da conta e possui uma única cópia privada em `user_profiles`; o idioma do PDF usado para uma candidatura não limita a análise de aderência.
 - PDFs digitalizados somente como imagem não são aceitos para a análise; use uma versão com texto selecionável.
-- Substituir ou trocar o currículo principal atualiza a base usada na próxima análise de aderência.
+- Substituir um PDF atualiza as evidências daquela versão. Trocar o currículo principal muda apenas o documento padrão para envio; a base de aderência continua consolidando todas as versões.
 - A lista “Currículo usado” das candidaturas inclui as versões da conta e preserva nomes históricos.
 
 ## Sincronização configurada
@@ -40,6 +41,7 @@ As políticas RLS do `schema.sql` garantem que cada usuário só veja as própri
 - `user-storage.js`: separa vagas, fila, rascunho e perfil local por ID de usuário.
 - `resume-library.js`: estados e interações da biblioteca.
 - `resume-service.js`: operações autenticadas com tabela e Storage.
+- `profile-service.js`: carrega e salva o perfil-mestre privado da conta no Supabase.
 - `resume-utils.js`: validação de PDF, nomes, estados e mensagens seguras.
 - `resume-pdf.js`: extração local e validada do texto do PDF.
 - `user-profile.js`: transforma evidências do currículo em um perfil estruturado conservador.

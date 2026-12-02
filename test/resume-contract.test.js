@@ -6,6 +6,7 @@ const readProjectFile = name => readFileSync(new URL(`../${name}`, import.meta.u
 
 const indexHtml = readProjectFile('index.html');
 const appSource = readProjectFile('app.js');
+const resumeLibrarySource = readProjectFile('resume-library.js');
 const serviceWorkerSource = readProjectFile('sw.js');
 const schemaSql = readProjectFile('schema.sql');
 
@@ -53,12 +54,14 @@ test('biblioteca de currículos expõe estados, controles e semântica acessíve
     'resumeUploadForm',
     'resumeUploadFile',
     'resumeSelectedFile',
+    'resumeSelectedFiles',
     'resumeFileError',
     'resumeTitle',
     'resumeLanguage',
     'resumeTargetRole',
     'resumeCancelUploadBtn',
     'resumeUploadSubmit',
+    'resumeUploadProgress',
     'resumeActionError',
     'resumeEmptyState',
     'personalResumeList',
@@ -85,6 +88,14 @@ test('biblioteca de currículos expõe estados, controles e semântica acessíve
   assertAttribute(actionError, 'role', 'alert');
   assertAttribute(actionError, 'aria-live', 'assertive');
   assertAttribute(actionError, 'aria-atomic', 'true');
+
+  const uploadProgress = openingTag(indexHtml, 'resumeUploadProgress');
+  assertAttribute(uploadProgress, 'role', 'status');
+  assertAttribute(uploadProgress, 'aria-live', 'polite');
+  assertAttribute(uploadProgress, 'aria-atomic', 'true');
+
+  const selectedFiles = openingTag(indexHtml, 'resumeSelectedFiles');
+  assertAttribute(selectedFiles, 'aria-label', 'Arquivos selecionados');
 });
 
 test('seletores de arquivo aceitam somente PDF e relacionam ajuda e erro', () => {
@@ -98,8 +109,33 @@ test('seletores de arquivo aceitam somente PDF e relacionam ajuda e erro', () =>
   assertAttribute(
     openingTag(indexHtml, 'resumeUploadFile'),
     'aria-describedby',
-    'resumeSelectedFile resumeFileError'
+    'resumeSelectedFile resumeSelectedFiles resumeFileError'
   );
+  assert.equal(/\bmultiple\b/i.test(openingTag(indexHtml, 'resumeUploadFile')), true, 'upload deve aceitar PT e EN juntos');
+  assert.match(openingTag(indexHtml, 'resumeUploadFile'), /\bmultiple(?:\s|>|=)/i);
+  assert.doesNotMatch(openingTag(indexHtml, 'resumeReplaceFile'), /\bmultiple(?:\s|>|=)/i);
+});
+
+test('batch permite revisar título e idioma por arquivo e preserva escolha manual', () => {
+  assert.match(resumeLibrarySource, /data(?:set)?\.resumeMetadataField\s*=\s*['"]title['"]/);
+  assert.match(resumeLibrarySource, /data(?:set)?\.resumeMetadataField\s*=\s*['"]languageCode['"]/);
+  assert.match(resumeLibrarySource, /updateResumeMetadataEntry\(uploadMetadataEntries/);
+  assert.match(resumeLibrarySource, /handleDefaultLanguageChange/);
+  assert.doesNotMatch(resumeLibrarySource, /resumeLanguage['"]?\)\.addEventListener\(['"]change['"],\s*renderSelectedFiles/);
+  assert.match(indexHtml, /revise o nome e o idioma de cada versão/i);
+});
+
+test('primeiro upload concluído é promovido com base nos sucessos, não na posição do arquivo', () => {
+  assert.match(resumeLibrarySource, /shouldMarkUploadAsPrimary\(\{[\s\S]*?successfulUploadCount:\s*uploaded\.length[\s\S]*?\}\)/);
+  assert.doesNotMatch(resumeLibrarySource, /isPrimary:\s*!hasReadyResume\s*&&\s*index\s*===\s*0/);
+});
+
+test('substituição atualiza o perfil antes de publicar o novo inventário', () => {
+  const block = resumeLibrarySource.match(/async function replaceResume[\s\S]*?async function downloadResume/)?.[0] || '';
+  const profileReadyIndex = block.indexOf('await onProfileReady');
+  const notifyIndex = block.indexOf('notifyResumeOptions()');
+  assert.ok(profileReadyIndex >= 0, 'replace deve atualizar o perfil');
+  assert.ok(notifyIndex > profileReadyIndex, 'replace só deve notificar a biblioteca após atualizar o perfil');
 });
 
 test('HTML e service worker não publicam nem armazenam currículos pessoais estáticos', () => {
@@ -121,45 +157,51 @@ test('cada conta usa somente o perfil criado do próprio currículo', () => {
   assert.match(appSource, /function activeProfile\(\) \{[\s\S]*?return userProfile;/);
   assert.match(appSource, /analyzeJobDescription\(description, \{profile\}\)/);
   assert.match(appSource, /buildUserProfileFromResumeText/);
-  assert.match(appSource, /userStorage\.saveProfile\(nextProfile\)/);
+  assert.match(appSource, /upsertResumeProfile\(userProfile/);
+  assert.match(appSource, /profileService\.save\(\{userId, profile:/);
+  assert.doesNotMatch(appSource, /resume\?\.is_primary[\s\S]{0,100}return false/);
+  assert.doesNotMatch(appSource, /currentPrimaryResume/);
+  assert.match(appSource, /profileCloudStatus === 'loading'/);
 });
 
-test('app shell e imports usam somente os módulos da versão 11', () => {
-  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v11["'];/);
+test('app shell e imports usam somente os módulos da versão 12', () => {
+  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v12["'];/);
 
   for (const asset of [
-    './styles.css?v=11',
-    './app.js?v=11',
-    './profile-data.js?v=11',
-    './auth-utils.js?v=11',
-    './job-metrics.js?v=11',
-    './resume-utils.js?v=11',
-    './resume-service.js?v=11',
-    './resume-library.js?v=11',
-    './user-storage.js?v=11',
-    './resume-pdf.js?v=11',
-    './user-profile.js?v=11',
-    './account-isolation.js?v=11'
+    './styles.css?v=12',
+    './app.js?v=12',
+    './profile-data.js?v=12',
+    './auth-utils.js?v=12',
+    './job-metrics.js?v=12',
+    './resume-utils.js?v=12',
+    './resume-service.js?v=12',
+    './resume-library.js?v=12',
+    './profile-service.js?v=12',
+    './user-storage.js?v=12',
+    './resume-pdf.js?v=12',
+    './user-profile.js?v=12',
+    './account-isolation.js?v=12'
   ]) {
-    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v11`);
+    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v12`);
   }
 
   for (const modulePath of [
-    './profile-data.js?v=11',
-    './auth-utils.js?v=11',
-    './job-metrics.js?v=11',
-    './resume-service.js?v=11',
-    './resume-library.js?v=11',
-    './user-storage.js?v=11',
-    './resume-pdf.js?v=11',
-    './user-profile.js?v=11',
-    './account-isolation.js?v=11'
+    './profile-data.js?v=12',
+    './auth-utils.js?v=12',
+    './job-metrics.js?v=12',
+    './resume-service.js?v=12',
+    './resume-library.js?v=12',
+    './profile-service.js?v=12',
+    './user-storage.js?v=12',
+    './resume-pdf.js?v=12',
+    './user-profile.js?v=12',
+    './account-isolation.js?v=12'
   ]) {
-    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v11`);
+    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v12`);
   }
 
-  assert.ok(indexHtml.includes('styles.css?v=11'));
-  assert.ok(indexHtml.includes('app.js?v=11'));
+  assert.ok(indexHtml.includes('styles.css?v=12'));
+  assert.ok(indexHtml.includes('app.js?v=12'));
   assert.doesNotMatch(`${indexHtml}\n${appSource}\n${serviceWorkerSource}`, /\?v=[0-9]\b/);
 });
 

@@ -234,7 +234,7 @@ function displayItemsFrom(signals) {
 
 function analysisContextFrom(options) {
   const profile = options?.profile;
-  if (profile?.source === 'resume-text'
+  if (['resume-text', 'resume-library'].includes(profile?.source)
     && Number(profile.schemaVersion) >= 1
     && Array.isArray(profile.skillCatalog)) {
     return {skillCatalog: profile.skillCatalog, profile};
