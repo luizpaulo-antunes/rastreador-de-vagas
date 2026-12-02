@@ -8,7 +8,7 @@ import {
   sortResumes,
   titleFromFilename,
   validateResumeFile
-} from './resume-utils.js?v=9';
+} from './resume-utils.js?v=10';
 
 function triggerBlobDownload(document, blob, filename) {
   const url = URL.createObjectURL(blob);

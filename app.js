@@ -1,4 +1,4 @@
-import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=9';
+import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=10';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -7,10 +7,11 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=9';
-import {createUserStorage} from './user-storage.js?v=9';
-import {createResumeService} from './resume-service.js?v=9';
-import {createResumeLibrary} from './resume-library.js?v=9';
+} from './auth-utils.js?v=10';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate} from './job-metrics.js?v=10';
+import {createUserStorage} from './user-storage.js?v=10';
+import {createResumeService} from './resume-service.js?v=10';
+import {createResumeLibrary} from './resume-library.js?v=10';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -171,7 +172,7 @@ function filteredRecords() {
 }
 
 function renderMetrics() {
-  const applied = records.filter(record => record.dateApplied);
+  const applied = applicationRecords(records);
   const replies = applied.filter(record => ['Resposta positiva', 'Resposta negativa'].includes(record.response));
   const interviews = records.filter(record => ['Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final'].includes(record.status));
   const followups = records.filter(record => record.followupDate && record.response === 'Aguardando' && !isTerminal(record));
@@ -216,7 +217,7 @@ function renderFollowups() {
 }
 
 function renderSourceStats() {
-  const applied = records.filter(record => record.dateApplied);
+  const applied = applicationRecords(records);
   const groups = new Map();
   for (const record of applied) {
     const stat = groups.get(record.source) || {applications: 0, replies: 0};
@@ -264,12 +265,11 @@ function openJobForm(record = null) {
 }
 
 function recordFromForm() {
-  const record = Object.fromEntries(new FormData(jobForm).entries());
+  let record = Object.fromEntries(new FormData(jobForm).entries());
   record.id = record.id || uid();
   record.fit = record.fit === '' ? '' : String(Math.max(0, Math.min(100, Number(record.fit))));
   record.updatedAt = new Date().toISOString();
-  const appliedStatuses = OPTIONS.status.slice(OPTIONS.status.indexOf('Aplicada'), OPTIONS.status.indexOf('Rejeitada') + 1);
-  if (!record.dateApplied && appliedStatuses.includes(record.status)) record.dateApplied = localToday();
+  record = ensureApplicationDate(record, localToday());
   if (record.dateApplied && record.response === 'Não se aplica') record.response = 'Aguardando';
   if (record.dateApplied && !record.lastInteraction) record.lastInteraction = record.dateApplied;
   if (record.dateApplied && record.response === 'Aguardando' && !record.followupDate) record.followupDate = addDays(record.dateApplied, 7);
@@ -397,9 +397,14 @@ function useAnalysisInNewJob() {
   openJobForm();
   $('#role').value = lastAnalysis.title;
   $('#fit').value = String(lastAnalysis.score);
+  const appliedToday = localToday();
+  for (const [field, value] of Object.entries(applicationFormDefaults(appliedToday, addDays(appliedToday, 7)))) {
+    $(`#${field}`).value = value;
+  }
   const strengths = lastAnalysis.matches.map(item => item.label).slice(0, 6).join(', ') || 'não identificados';
   const gaps = lastAnalysis.gaps.map(item => item.label).slice(0, 6).join(', ') || 'nenhuma lacuna explícita';
   $('#notes').value = `Análise local de aderência: ${lastAnalysis.score}%. Pontos fortes: ${strengths}. Lacunas: ${gaps}.`;
+  showToast('Candidatura preparada como Aplicada hoje');
 }
 
 function download(name, content, type) {

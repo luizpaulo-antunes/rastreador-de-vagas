@@ -119,35 +119,37 @@ test('analisador legado não atribui o perfil do Luiz a outras contas', () => {
   assert.match(appSource, /if \(!canUseLegacyProfile\(\)\) \{[\s\S]*?return;[\s\S]*?\}/);
 });
 
-test('app shell e imports usam somente os módulos da versão 9', () => {
-  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v9["'];/);
+test('app shell e imports usam somente os módulos da versão 10', () => {
+  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v10["'];/);
 
   for (const asset of [
-    './styles.css?v=9',
-    './app.js?v=9',
-    './profile-data.js?v=9',
-    './auth-utils.js?v=9',
-    './resume-utils.js?v=9',
-    './resume-service.js?v=9',
-    './resume-library.js?v=9',
-    './user-storage.js?v=9'
+    './styles.css?v=10',
+    './app.js?v=10',
+    './profile-data.js?v=10',
+    './auth-utils.js?v=10',
+    './job-metrics.js?v=10',
+    './resume-utils.js?v=10',
+    './resume-service.js?v=10',
+    './resume-library.js?v=10',
+    './user-storage.js?v=10'
   ]) {
-    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v9`);
+    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v10`);
   }
 
   for (const modulePath of [
-    './profile-data.js?v=9',
-    './auth-utils.js?v=9',
-    './resume-service.js?v=9',
-    './resume-library.js?v=9',
-    './user-storage.js?v=9'
+    './profile-data.js?v=10',
+    './auth-utils.js?v=10',
+    './job-metrics.js?v=10',
+    './resume-service.js?v=10',
+    './resume-library.js?v=10',
+    './user-storage.js?v=10'
   ]) {
-    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v9`);
+    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v10`);
   }
 
-  assert.ok(indexHtml.includes('styles.css?v=9'));
-  assert.ok(indexHtml.includes('app.js?v=9'));
-  assert.doesNotMatch(`${indexHtml}\n${appSource}\n${serviceWorkerSource}`, /\?v=(?:[0-8]|[1-9]\d+)\b/);
+  assert.ok(indexHtml.includes('styles.css?v=10'));
+  assert.ok(indexHtml.includes('app.js?v=10'));
+  assert.doesNotMatch(`${indexHtml}\n${appSource}\n${serviceWorkerSource}`, /\?v=[0-9]\b/);
 });
 
 test('schema cria tabela privada de currículos com RLS por usuário', () => {
