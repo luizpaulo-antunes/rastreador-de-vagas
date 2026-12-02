@@ -8,18 +8,20 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Cache offline neste aparelho.
 - Importação do backup JSON da versão anterior.
 - Exportação JSON e CSV.
-- Biblioteca de currículos em PDF, pronta para abrir ou baixar no celular e disponível offline.
-- Perfil-base auditável e analisador local de aderência que pontua cada requisito reconhecido, diferencia itens obrigatórios e desejáveis e compara evidências e lacunas sem enviar o texto a terceiros.
+- Biblioteca privada de currículos em PDF por conta, com upload, download, substituição, exclusão e versão principal.
+- Perfil-base legado do Luiz, protegido por conta, e analisador local de aderência que pontua cada requisito reconhecido sem enviar o texto a terceiros.
 - Recuperação de senha por e-mail, incluindo criação da nova senha no celular.
 - Instalação como app quando servido por HTTPS.
 
-## Currículos disponíveis
+## Biblioteca de currículos
 
-- PT-BR geral — Senior QA Automation Engineer.
-- EN geral — Senior QA Automation Engineer.
-- EN personalizado — BairesDev / Playwright QA Automation Engineer.
+- Entre na conta e abra **Currículos**.
+- Envie PDFs de até 5 MiB e dê um nome para cada versão.
+- Os arquivos ficam em um bucket privado do Supabase e só são baixados após autenticação.
+- PDFs pessoais não são incluídos no cache público/offline da PWA.
+- A lista “Currículo usado” das candidaturas inclui as versões da conta e preserva nomes históricos.
 
-Os PDFs ficam em `resumes/` e são armazenados pelo service worker para acesso offline após a instalação/primeiro carregamento da versão atualizada.
+O upload organiza os documentos, mas ainda não extrai automaticamente o conteúdo do PDF. O analisador legado é liberado somente para a conta proprietária do perfil-base do Luiz; outras contas não recebem notas calculadas com a carreira dele. A criação de perfis estruturados pessoais é uma etapa separada, porque pontuar diretamente um PDF sem revisão poderia inventar níveis de experiência.
 
 ## Sincronização configurada
 
@@ -28,7 +30,16 @@ Os PDFs ficam em `resumes/` e são armazenados pelo service worker para acesso o
 - Projeto Supabase: `rastreador-de-vagas`
 - O banco, as políticas RLS, a chave publicável e os redirecionamentos de autenticação já estão configurados.
 
-As políticas RLS do `schema.sql` garantem que cada usuário só veja as próprias vagas.
+As políticas RLS do `schema.sql` garantem que cada usuário só veja as próprias vagas, metadados e PDFs. Execute a versão atual do arquivo no SQL Editor para criar `user_resumes` e o bucket privado `user-resumes`.
+
+## Estrutura
+
+- `app.js`: orquestra vagas, autenticação e sincronização.
+- `user-storage.js`: separa o cache local e a fila de sincronização por usuário.
+- `resume-library.js`: estados e interações da biblioteca.
+- `resume-service.js`: operações autenticadas com tabela e Storage.
+- `resume-utils.js`: validação de PDF, nomes, estados e mensagens seguras.
+- `profile-data.js`: perfil-base legado e motor local de aderência, isolados da biblioteca de PDFs.
 
 ## Publicação
 
@@ -48,5 +59,6 @@ O GitHub Pages publica automaticamente a branch `main`. Após novos commits, agu
 ## Privacidade e recuperação
 
 - O app usa a chave pública do Supabase; a segurança vem das políticas RLS.
+- Currículos privados nunca usam URL pública permanente e não são salvos em `localStorage`.
 - Mantenha a confirmação de e-mail ativa no Supabase.
 - Faça um backup JSON ocasional, especialmente antes de alterações grandes.

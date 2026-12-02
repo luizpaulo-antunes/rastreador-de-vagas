@@ -1,19 +1,20 @@
-const CACHE_NAME = 'minhas-vagas-v8';
+const CACHE_NAME = 'minhas-vagas-v9';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=8',
-  './app.js?v=8',
-  './profile-data.js?v=8',
-  './auth-utils.js?v=8',
+  './styles.css?v=9',
+  './app.js?v=9',
+  './profile-data.js?v=9',
+  './auth-utils.js?v=9',
+  './resume-utils.js?v=9',
+  './resume-service.js?v=9',
+  './resume-library.js?v=9',
+  './user-storage.js?v=9',
   './config.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
-  './icons/icon-512.png',
-  './resumes/Luiz_Paulo_Antunes_CV_PTBR.pdf',
-  './resumes/Luiz_Paulo_Antunes_Resume_EN.pdf',
-  './resumes/Luiz_Paulo_Antunes_Resume_EN_BairesDev_Playwright.pdf'
+  './icons/icon-512.png'
 ];
 
 self.addEventListener('install', event => {

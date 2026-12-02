@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <div class="app-shell">
@@ -184,53 +184,87 @@
     </form>
   </dialog>
 
-  <dialog id="resumeDialog" class="sheet-dialog resume-dialog">
+  <dialog id="resumeDialog" class="sheet-dialog resume-dialog" aria-labelledby="resumeDialogTitle">
     <div class="dialog-header">
       <button class="icon-button" id="closeResumeDialog" type="button" aria-label="Fechar currículos">×</button>
-      <div><p class="eyebrow">DOCUMENTOS</p><h2>Currículos</h2></div><span></span>
+      <div><p class="eyebrow">DOCUMENTOS PRIVADOS</p><h2 id="resumeDialogTitle">Meus currículos</h2></div><span></span>
     </div>
-    <div class="dialog-body">
+    <div class="dialog-body resume-dialog-body">
       <section class="resume-intro">
         <div class="resume-intro-icon" aria-hidden="true">PDF</div>
         <div>
-          <h3>Prontos para enviar</h3>
-          <p>Abra ou baixe a versão certa mesmo quando estiver usando o celular.</p>
+          <h3>Suas versões, em qualquer aparelho</h3>
+          <p>Envie, substitua e baixe PDFs privados vinculados à sua conta.</p>
         </div>
       </section>
+      <p class="resume-privacy-note"><strong>Privado por conta:</strong> os PDFs não entram no cache público do app e só podem ser acessados depois do login.</p>
+      <p class="sr-only" id="resumeStatus" role="status" aria-live="polite" aria-atomic="true"></p>
 
-      <div class="resume-list">
-        <a class="resume-card resume-featured" href="resumes/Luiz_Paulo_Antunes_Resume_EN_BairesDev_Playwright.pdf" target="_blank" rel="noopener" download>
-          <span class="resume-file-icon" aria-hidden="true">EN</span>
-          <span class="resume-card-copy">
-            <span class="resume-card-top"><strong>BairesDev · Playwright QA</strong><span class="resume-badge">Recomendado</span></span>
-            <span>English · Personalizado para Playwright, API, cross-browser e CI/CD</span>
-            <small>Atualizado em 01/12/2026 · PDF</small>
-          </span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
-        </a>
+      <section class="resume-state" id="resumeSignedOutState" hidden>
+        <div class="state-icon" aria-hidden="true">PDF</div>
+        <h3>Entre para acessar seus currículos</h3>
+        <p>Use a mesma conta para manter suas versões disponíveis no celular e no computador.</p>
+        <button class="primary-button full" id="resumeSignInBtn" type="button">Entrar ou criar conta</button>
+      </section>
 
-        <a class="resume-card" href="resumes/Luiz_Paulo_Antunes_Resume_EN.pdf" target="_blank" rel="noopener" download>
-          <span class="resume-file-icon" aria-hidden="true">EN</span>
-          <span class="resume-card-copy">
-            <span class="resume-card-top"><strong>Senior QA Automation</strong></span>
-            <span>English · Versão geral para vagas internacionais</span>
-            <small>Atualizado em 30/11/2026 · PDF</small>
-          </span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
-        </a>
+      <section class="resume-loading" id="resumeLoadingState" role="status" aria-live="polite" aria-label="Carregando seus currículos" hidden>
+        <div class="resume-skeleton"></div>
+        <div class="resume-skeleton"></div>
+      </section>
 
-        <a class="resume-card" href="resumes/Luiz_Paulo_Antunes_CV_PTBR.pdf" target="_blank" rel="noopener" download>
-          <span class="resume-file-icon" aria-hidden="true">PT</span>
-          <span class="resume-card-copy">
-            <span class="resume-card-top"><strong>Senior QA Automation</strong></span>
-            <span>Português · Versão geral para vagas no Brasil</span>
-            <small>Atualizado em 30/11/2026 · PDF</small>
-          </span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
-        </a>
-      </div>
+      <section class="resume-state" id="resumeErrorState" role="alert" aria-live="assertive" aria-atomic="true" hidden>
+        <div class="state-icon" aria-hidden="true">!</div>
+        <h3 id="resumeErrorTitle">Não foi possível carregar</h3>
+        <p id="resumeErrorMessage"></p>
+        <button class="secondary-button full" id="resumeRetryBtn" type="button">Tentar novamente</button>
+      </section>
 
-      <p class="resume-help"><strong>No celular:</strong> se o PDF abrir em uma nova tela, use Compartilhar → Salvar em Arquivos ou Downloads.</p>
+      <section class="resume-library" id="resumeLibraryState" aria-busy="false" hidden>
+        <div class="resume-library-heading">
+          <div><h3>Biblioteca pessoal</h3><p>Nomeie cada versão pela vaga ou objetivo.</p></div>
+          <button class="primary-button" id="addResumeBtn" type="button">＋ Adicionar PDF</button>
+        </div>
+
+        <p class="resume-offline-note" id="resumeOfflineNotice" role="status" hidden>Você está offline. Conecte-se para baixar ou alterar seus currículos.</p>
+
+        <form class="resume-upload-form" id="resumeUploadForm" novalidate hidden>
+          <div class="resume-upload-heading"><div><p class="eyebrow">NOVA VERSÃO</p><h3>Enviar currículo</h3></div><span>PDF · até 5 MB</span></div>
+          <label for="resumeUploadFile">
+            <span>Arquivo PDF</span>
+            <input id="resumeUploadFile" type="file" accept="application/pdf,.pdf" aria-describedby="resumeSelectedFile resumeFileError">
+            <small class="field-hint" id="resumeSelectedFile">PDF de até 5 MB.</small>
+            <small class="field-error" id="resumeFileError" role="alert" aria-live="assertive" hidden></small>
+          </label>
+          <div class="form-grid">
+            <label>Nome da versão<input id="resumeTitle" type="text" maxlength="120" placeholder="Ex.: Senior QA · Playwright" required></label>
+            <label>Idioma
+              <select id="resumeLanguage">
+                <option value="pt-BR">Português (Brasil)</option>
+                <option value="en">English</option>
+                <option value="es">Español</option>
+                <option value="other">Outro</option>
+              </select>
+            </label>
+            <label class="span-2">Cargo-alvo <span class="optional-label">opcional</span><input id="resumeTargetRole" type="text" maxlength="160" placeholder="Ex.: Senior QA Automation Engineer"></label>
+          </div>
+          <div class="resume-form-actions">
+            <button class="secondary-button" id="resumeCancelUploadBtn" type="button">Cancelar</button>
+            <button class="primary-button" id="resumeUploadSubmit" type="submit">Enviar PDF</button>
+          </div>
+        </form>
+
+        <p class="form-error" id="resumeActionError" role="alert" aria-live="assertive" aria-atomic="true" hidden></p>
+
+        <div class="resume-empty" id="resumeEmptyState">
+          <div class="state-icon" aria-hidden="true">PDF</div>
+          <h3>Você ainda não enviou currículos</h3>
+          <p>Adicione a primeira versão para baixar quando surgir uma vaga.</p>
+        </div>
+        <div class="resume-list" id="personalResumeList"></div>
+        <p class="resume-help"><strong>Importante:</strong> trocar o PDF não altera automaticamente o perfil-base usado na análise de aderência.</p>
+      </section>
+
+      <input id="resumeReplaceFile" type="file" accept="application/pdf,.pdf" hidden>
     </div>
   </dialog>
 
@@ -240,13 +274,20 @@
       <div><p class="eyebrow">PERFIL-BASE</p><h2>Aderência à vaga</h2></div><span></span>
     </div>
     <div class="dialog-body profile-dialog-body">
-      <section class="profile-identity" aria-labelledby="profileName">
+      <section class="resume-state profile-unavailable" id="profileUnavailableState">
+        <div class="state-icon" aria-hidden="true">LP</div>
+        <h3>Entre para usar o perfil-base</h3>
+        <p id="profileUnavailableMessage">A análise atual pertence a Luiz Paulo e só é liberada na conta dele. Seus PDFs continuam privados e não são interpretados automaticamente.</p>
+        <button class="primary-button full" id="profileSignInBtn" type="button">Entrar na conta</button>
+      </section>
+
+      <section class="profile-identity" data-profile-owner-content aria-labelledby="profileName" hidden>
         <span class="profile-avatar" aria-hidden="true">LP</span>
         <div><h3 id="profileName"></h3><p id="profileHeadline"></p></div>
       </section>
-      <div class="profile-facts" id="profileFacts"></div>
+      <div class="profile-facts" id="profileFacts" data-profile-owner-content hidden></div>
 
-      <form id="fitAnalysisForm" class="analysis-form">
+      <form id="fitAnalysisForm" class="analysis-form" data-profile-owner-content hidden>
         <div class="section-heading compact-heading">
           <div><p class="eyebrow">ANÁLISE LOCAL</p><h2>Compare com uma vaga</h2></div>
           <span class="privacy-badge">Não envia dados</span>
@@ -257,7 +298,7 @@
         <p class="analysis-note">A pontuação é orientativa, avalia cada requisito reconhecido, dá mais peso aos obrigatórios e usa somente as evidências do perfil abaixo.</p>
       </form>
 
-      <section id="analysisResult" class="analysis-result" aria-live="polite" hidden>
+      <section id="analysisResult" class="analysis-result" data-profile-owner-content aria-live="polite" hidden>
         <div class="analysis-score-card" id="analysisScoreCard">
           <div class="analysis-score" id="analysisScore" aria-label="Aderência calculada"></div>
           <div><p class="eyebrow">RESULTADO</p><h3 id="analysisTitle"></h3><p id="analysisSummary"></p></div>
@@ -270,7 +311,7 @@
         <button class="secondary-button full" id="useAnalysisBtn" type="button">Usar resultado em uma nova vaga</button>
       </section>
 
-      <details class="profile-details" open>
+      <details class="profile-details" data-profile-owner-content open hidden>
         <summary>Ver o perfil-base usado na análise</summary>
         <div class="profile-summary"><h3>Resumo profissional</h3><p id="profileSummary"></p><small id="profileUpdatedAt"></small></div>
         <div id="profileSkillGroups" class="profile-skill-groups"></div>
@@ -380,6 +421,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=8';
+import {BASE_PROFILE, analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=9';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -7,18 +7,19 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=8';
+} from './auth-utils.js?v=9';
+import {createUserStorage} from './user-storage.js?v=9';
+import {createResumeService} from './resume-service.js?v=9';
+import {createResumeLibrary} from './resume-library.js?v=9';
 
-const STORAGE_KEY = 'minhasVagas.records.v2';
-const OUTBOX_KEY = 'minhasVagas.outbox.v2';
-const ANALYSIS_DRAFT_KEY = 'minhasVagas.analysisDraft.v1';
+const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
 const OPTIONS = {
   status: ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Confirmação recebida', 'Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final', 'Oferta recebida', 'Contratada', 'Rejeitada', 'Sem resposta', 'Retirada', 'Descartada'],
   source: ['LinkedIn', 'Site da empresa', 'Indicação', 'Recruiter/Headhunter', 'Indeed', 'Glassdoor', 'Gupy', 'Vagas.com', 'Comunidade/Grupo', 'Outro'],
   response: ['Não se aplica', 'Aguardando', 'Resposta positiva', 'Resposta negativa', 'Sem resposta'],
   priority: ['Alta', 'Média', 'Baixa'],
-  resumeUsed: ['Não enviado', 'EN geral', 'EN personalizado', 'PT geral', 'PT personalizado'],
+  resumeUsed: [...LEGACY_RESUME_OPTIONS],
   contract: ['Não informado', 'CLT', 'PJ', 'Contractor', 'Freelance', 'Temporário'],
   currency: ['Não informado', 'USD', 'BRL', 'EUR', 'GBP', 'CAD']
 };
@@ -31,21 +32,25 @@ const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const jobDialog = $('#jobDialog');
 const accountDialog = $('#accountDialog');
-const resumeDialog = $('#resumeDialog');
 const profileDialog = $('#profileDialog');
 const jobForm = $('#jobForm');
 const cloudConfig = window.JOB_TRACKER_CONFIG || {};
 const cloudEnabled = Boolean(cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey && !cloudConfig.supabaseUrl.includes('COLE_'));
+const legacyProfileOwnerEmail = String(cloudConfig.legacyProfileOwnerEmail || '').trim().toLowerCase();
 
-let records = loadJson(STORAGE_KEY, null);
-if (!Array.isArray(records)) {
-  const legacyRecords = loadJson('pipelineVagasLuizV1', null);
-  records = Array.isArray(legacyRecords)
-    ? legacyRecords.map(record => ({...record, id: isUuid(record.id) ? record.id : uid(), updatedAt: record.updatedAt || new Date().toISOString()}))
-    : structuredClone(INITIAL_RECORDS);
-  saveLocalRecords();
-}
-let outbox = loadJson(OUTBOX_KEY, []);
+const userStorage = createUserStorage({
+  storage: localStorage,
+  initialRecords: INITIAL_RECORDS,
+  normalizeRecord(record) {
+    if (!record || typeof record !== 'object') return null;
+    return {
+      ...record,
+      id: isUuid(record.id) ? record.id : uid(),
+      updatedAt: record.updatedAt || new Date().toISOString()
+    };
+  }
+});
+let {records, outbox, analysisDraft} = userStorage.snapshot();
 let supabase = null;
 let session = null;
 let authMode = 'signin';
@@ -57,23 +62,17 @@ let passwordResetSubmitting = false;
 let passwordUpdateSubmitting = false;
 let signOutSubmitting = false;
 let syncInFlight = false;
+let outboxFlush = null;
+let dataScopeVersion = 0;
 let lastAnalysis = null;
-
-function loadJson(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw === null ? fallback : JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
+let resumeLibrary = null;
 
 function saveLocalRecords() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch { showToast('Não foi possível salvar neste aparelho.'); }
+  if (!userStorage.saveRecords(records)) showToast('Não foi possível salvar neste aparelho.');
 }
 
 function saveOutbox() {
-  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox)); } catch { /* cache unavailable */ }
+  userStorage.saveOutbox(outbox);
 }
 
 function uid() {
@@ -135,6 +134,21 @@ function setupSelects() {
   populateSelect('responseFilter', OPTIONS.response, 'Todas');
   populateSelect('priorityFilter', OPTIONS.priority, 'Todas');
   for (const key of ['status', 'source', 'response', 'priority', 'resumeUsed', 'contract', 'currency']) populateSelect(key, OPTIONS[key]);
+}
+
+function updateResumeOptions(resumes = []) {
+  const historical = records.map(record => record.resumeUsed).filter(Boolean);
+  const personal = resumes.map(resume => resume.title).filter(Boolean);
+  OPTIONS.resumeUsed = [...new Set([...LEGACY_RESUME_OPTIONS, ...personal, ...historical])];
+  populateSelect('resumeUsed', OPTIONS.resumeUsed);
+}
+
+function ensureSelectValue(select, value) {
+  if (!select || !value || [...select.options].some(option => option.value === value)) return;
+  const option = document.createElement('option');
+  option.value = value;
+  option.textContent = value;
+  select.append(option);
 }
 
 function filteredRecords() {
@@ -238,7 +252,10 @@ function openJobForm(record = null) {
   const data = {...defaults, ...(record || {})};
   for (const [key, value] of Object.entries(data)) {
     const field = jobForm.elements.namedItem(key);
-    if (field) field.value = value ?? '';
+    if (field) {
+      if (key === 'resumeUsed') ensureSelectValue(field, value);
+      field.value = value ?? '';
+    }
   }
   $('#jobDialogTitle').textContent = record ? 'Editar vaga' : 'Nova vaga';
   $('#deleteJobBtn').hidden = !record;
@@ -296,7 +313,28 @@ function showToast(message) {
 }
 
 function openResumeLibrary() {
-  if (!resumeDialog.open) resumeDialog.showModal();
+  resumeLibrary?.open();
+}
+
+function canUseLegacyProfile() {
+  return Boolean(session?.user?.email)
+    && session.user.email.trim().toLowerCase() === legacyProfileOwnerEmail;
+}
+
+function renderProfileAccess() {
+  const allowed = canUseLegacyProfile();
+  $('#profileUnavailableState').hidden = allowed;
+  $$('[data-profile-owner-content]').forEach(element => {
+    if (element.id === 'analysisResult') {
+      if (!allowed) element.hidden = true;
+      return;
+    }
+    element.hidden = !allowed;
+  });
+  $('#profileSignInBtn').hidden = Boolean(session);
+  $('#profileUnavailableMessage').textContent = session
+    ? 'Este perfil-base pertence a Luiz Paulo e não será usado na sua conta. Seus PDFs permanecem privados; a extração automática do currículo ainda não está disponível.'
+    : 'A análise atual pertence a Luiz Paulo e só é liberada na conta dele. Entre para confirmar sua conta.';
 }
 
 function renderBaseProfile() {
@@ -310,7 +348,8 @@ function renderBaseProfile() {
 }
 
 function openProfileAnalyzer() {
-  const draft = loadJson(ANALYSIS_DRAFT_KEY, {});
+  renderProfileAccess();
+  const draft = analysisDraft || {};
   if (!$('#analysisJobTitle').value) $('#analysisJobTitle').value = draft.title || '';
   if (!$('#analysisJobDescription').value) $('#analysisJobDescription').value = draft.description || '';
   if (!profileDialog.open) profileDialog.showModal();
@@ -324,11 +363,16 @@ function analysisItems(items, emptyMessage) {
 
 function runFitAnalysis(event) {
   event.preventDefault();
+  if (!canUseLegacyProfile()) {
+    renderProfileAccess();
+    return;
+  }
   const title = $('#analysisJobTitle').value.trim();
   const description = $('#analysisJobDescription').value.trim();
   const result = analyzeJobDescription(description);
   lastAnalysis = {...result, title, description};
-  localStorage.setItem(ANALYSIS_DRAFT_KEY, JSON.stringify({title, description}));
+  analysisDraft = {title, description};
+  userStorage.saveAnalysisDraft(analysisDraft);
 
   $('#analysisResult').hidden = false;
   $('#analysisScore').style.setProperty('--score', `${result.score}%`);
@@ -417,6 +461,41 @@ function setSyncState(state, label) {
   $('#syncLabel').textContent = detail;
 }
 
+function switchDataContext(nextSession) {
+  const nextUserId = nextSession?.user?.id || null;
+  if (userStorage.activeUserId === nextUserId) return false;
+  const snapshot = userStorage.switchUser(nextUserId);
+  records = snapshot.records;
+  outbox = snapshot.outbox;
+  analysisDraft = snapshot.analysisDraft;
+  lastAnalysis = null;
+  $('#analysisJobTitle').value = analysisDraft?.title || '';
+  $('#analysisJobDescription').value = analysisDraft?.description || '';
+  $('#analysisResult').hidden = true;
+  if (jobDialog.open) {
+    jobDialog.close();
+    jobForm.reset();
+  }
+  dataScopeVersion += 1;
+  syncInFlight = false;
+  updateResumeOptions([]);
+  render();
+  return true;
+}
+
+function applySession(nextSession, {refreshResumes = true} = {}) {
+  session = nextSession || null;
+  switchDataContext(session);
+  resumeLibrary?.handleAuthChange({refresh: refreshResumes});
+  renderProfileAccess();
+}
+
+function isCurrentDataScope(userId, scopeVersion) {
+  return dataScopeVersion === scopeVersion
+    && userStorage.activeUserId === userId
+    && session?.user?.id === userId;
+}
+
 async function initCloud() {
   cloudState = cloudEnabled ? 'loading' : 'disabled';
   cloudErrorMessage = '';
@@ -428,7 +507,8 @@ async function initCloud() {
     const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     supabase = createClient(cloudConfig.supabaseUrl, cloudConfig.supabaseAnonKey, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
     supabase.auth.onAuthStateChange((event, nextSession) => {
-      session = nextSession;
+      applySession(nextSession, {refreshResumes: false});
+      const eventUserId = nextSession?.user?.id || null;
       if (event === 'PASSWORD_RECOVERY') {
         accountView = 'update-password';
         window.setTimeout(() => {
@@ -442,13 +522,17 @@ async function initCloud() {
         updateAuthModeUi();
       }
       renderAccountState();
-      if (session) void syncFromCloud();
-      else setSyncState('', 'Local');
+      window.setTimeout(() => {
+        if ((session?.user?.id || null) !== eventUserId) return;
+        resumeLibrary?.handleAuthChange();
+        if (session) void syncFromCloud();
+        else setSyncState('', 'Local');
+      }, 0);
     });
     const {data, error} = await supabase.auth.getSession();
     if (error && !isExpiredAuthSession(error)) throw error;
     if (error) {
-      session = null;
+      applySession(null);
       cloudState = 'ready';
       accountView = callbackError ? 'reset-request' : 'auth';
       renderAccountState();
@@ -460,7 +544,7 @@ async function initCloud() {
       }
       return;
     }
-    session = data.session;
+    applySession(data.session);
     cloudState = 'ready';
     renderAccountState();
     if (callbackError) {
@@ -634,7 +718,7 @@ async function submitAuth(event) {
       return;
     }
 
-    session = result.data.session || session;
+    applySession(result.data.session || session);
     accountView = 'auth';
     authMode = 'signin';
     updateAuthModeUi();
@@ -775,7 +859,7 @@ async function updatePassword(event) {
     const message = authErrorInfo(error).message;
     if (isExpiredAuthSession(error)) {
       const recoveryEmail = session?.user?.email || $('#authEmail').value.trim();
-      session = null;
+      applySession(null);
       if (recoveryEmail) $('#passwordResetEmail').value = recoveryEmail;
       showPasswordResetError(message);
     } else {
@@ -798,13 +882,22 @@ async function updatePassword(event) {
 }
 
 async function syncFromCloud() {
-  if (!supabase || !session || !navigator.onLine || syncInFlight) return;
+  if (!supabase || !session || !navigator.onLine || syncInFlight) return false;
+  const client = supabase;
+  const userId = session.user.id;
+  const scopeVersion = dataScopeVersion;
   syncInFlight = true;
   setSyncState('syncing', 'Sincronizando');
   try {
-    await flushOutbox(true);
-    const {data, error} = await supabase.from('job_applications').select('id,payload,updated_at');
+    const initialFlushSucceeded = await flushOutbox(true);
+    if (!isCurrentDataScope(userId, scopeVersion)) return false;
+    if (!initialFlushSucceeded && outbox.length) throw new Error('Pending local changes');
+    const {data, error} = await client
+      .from('job_applications')
+      .select('id,payload,updated_at')
+      .eq('user_id', userId);
     if (error) throw error;
+    if (!isCurrentDataScope(userId, scopeVersion)) return false;
     const merged = new Map(records.map(record => [record.id, record]));
     for (const row of data || []) {
       const cloudRecord = {...row.payload, id: row.id, updatedAt: row.updated_at};
@@ -816,36 +909,71 @@ async function syncFromCloud() {
     const cloudIds = new Set((data || []).map(row => row.id));
     const missing = records.filter(record => !cloudIds.has(record.id));
     if (missing.length) {
-      outbox.push(...missing.map(record => ({op: 'upsert', id: record.id, record})));
+      for (const record of missing) {
+        outbox = outbox.filter(item => item.id !== record.id);
+        outbox.push({op: 'upsert', id: record.id, record});
+      }
       saveOutbox();
-      await flushOutbox(true);
+      const missingFlushSucceeded = await flushOutbox(true);
+      if (!missingFlushSucceeded && outbox.length) throw new Error('Pending local changes');
     }
+    if (!isCurrentDataScope(userId, scopeVersion)) return false;
     render();
     setSyncState('online', 'Sincronizado');
+    return true;
   } catch {
-    setSyncState('error', 'Pendente');
-  } finally { syncInFlight = false; }
+    if (isCurrentDataScope(userId, scopeVersion)) setSyncState('error', 'Pendente');
+    return false;
+  } finally {
+    if (isCurrentDataScope(userId, scopeVersion)) {
+      syncInFlight = false;
+      if (outbox.length) void flushOutbox();
+    }
+  }
 }
 
 async function flushOutbox(force = false) {
-  if (!supabase || !session || !navigator.onLine || (!force && syncInFlight) || !outbox.length) return;
-  if (!force) setSyncState('syncing', 'Sincronizando');
-  const pending = [...outbox];
-  for (const mutation of pending) {
-    let error;
-    if (mutation.op === 'delete') ({error} = await supabase.from('job_applications').delete().eq('id', mutation.id));
-    else {
-      const record = mutation.record;
-      ({error} = await supabase.from('job_applications').upsert({id: record.id, user_id: session.user.id, payload: record, updated_at: record.updatedAt || new Date().toISOString()}));
-    }
-    if (error) {
-      setSyncState('error', 'Pendente');
-      return;
-    }
-    outbox = outbox.filter(item => !(item.id === mutation.id && item.op === mutation.op));
-    saveOutbox();
+  if (!supabase || !session || !navigator.onLine || (!force && syncInFlight)) return false;
+  if (!outbox.length) return true;
+  const client = supabase;
+  const userId = session.user.id;
+  const scopeVersion = dataScopeVersion;
+  if (outboxFlush?.userId === userId && outboxFlush.scopeVersion === scopeVersion) {
+    return outboxFlush.promise;
   }
-  setSyncState('online', 'Sincronizado');
+  const pending = [...outbox];
+  const operation = (async () => {
+    if (!force) setSyncState('syncing', 'Sincronizando');
+    for (const mutation of pending) {
+      if (!isCurrentDataScope(userId, scopeVersion)) return false;
+      let error;
+      if (mutation.op === 'delete') {
+        ({error} = await client.from('job_applications').delete().eq('id', mutation.id).eq('user_id', userId));
+      } else {
+        const record = mutation.record;
+        ({error} = await client.from('job_applications').upsert({id: record.id, user_id: userId, payload: record, updated_at: record.updatedAt || new Date().toISOString()}));
+      }
+      if (!isCurrentDataScope(userId, scopeVersion)) return false;
+      if (error) {
+        setSyncState('error', 'Pendente');
+        return false;
+      }
+      outbox = outbox.filter(item => item !== mutation);
+      saveOutbox();
+    }
+    if (isCurrentDataScope(userId, scopeVersion)) setSyncState('online', 'Sincronizado');
+    return true;
+  })();
+  const entry = {userId, scopeVersion, promise: operation};
+  outboxFlush = entry;
+  let succeeded = false;
+  try {
+    succeeded = await operation;
+  } finally {
+    if (outboxFlush === entry) outboxFlush = null;
+  }
+  if (succeeded && isCurrentDataScope(userId, scopeVersion) && outbox.length) return flushOutbox(force);
+  return succeeded;
 }
 
 function toggleAuthMode() {
@@ -872,7 +1000,7 @@ async function signOut() {
   try {
     const {error} = await supabase.auth.signOut();
     if (error) throw error;
-    session = null;
+    applySession(null);
     accountView = 'auth';
     authMode = 'signin';
     updateAuthModeUi();
@@ -895,14 +1023,15 @@ function setupEvents() {
   $('#closeJobDialog').addEventListener('click', () => jobDialog.close());
   $('#resumeBtn').addEventListener('click', openResumeLibrary);
   $('#resumeNavBtn').addEventListener('click', openResumeLibrary);
-  $('#closeResumeDialog').addEventListener('click', () => resumeDialog.close());
   $('#profileBtn').addEventListener('click', openProfileAnalyzer);
   $('#profileNavBtn').addEventListener('click', openProfileAnalyzer);
   $('#closeProfileDialog').addEventListener('click', () => profileDialog.close());
+  $('#profileSignInBtn').addEventListener('click', () => { profileDialog.close(); if (!accountDialog.open) accountDialog.showModal(); });
   $('#fitAnalysisForm').addEventListener('submit', runFitAnalysis);
   $('#useAnalysisBtn').addEventListener('click', useAnalysisInNewJob);
   for (const id of ['analysisJobTitle', 'analysisJobDescription']) $(`#${id}`).addEventListener('input', () => {
-    localStorage.setItem(ANALYSIS_DRAFT_KEY, JSON.stringify({title: $('#analysisJobTitle').value, description: $('#analysisJobDescription').value}));
+    analysisDraft = {title: $('#analysisJobTitle').value, description: $('#analysisJobDescription').value};
+    userStorage.saveAnalysisDraft(analysisDraft);
   });
   $('#accountBtn').addEventListener('click', () => accountDialog.showModal());
   $('#closeAccountDialog').addEventListener('click', () => accountDialog.close());
@@ -941,7 +1070,10 @@ function setupEvents() {
   $('#passwordUpdateForm').addEventListener('submit', updatePassword);
   $('#retryCloudBtn').addEventListener('click', () => location.reload());
   $('#signOutBtn').addEventListener('click', signOut);
-  $('#syncNowBtn').addEventListener('click', async () => { await syncFromCloud(); showToast('Sincronização concluída'); });
+  $('#syncNowBtn').addEventListener('click', async () => {
+    const synced = await syncFromCloud();
+    showToast(synced ? 'Sincronização concluída' : 'Não foi possível sincronizar agora.');
+  });
   $('#backupBtn').addEventListener('click', exportBackup);
   $('#csvBtn').addEventListener('click', exportCsv);
   $('#importBtn').addEventListener('click', () => $('#importFile').click());
@@ -952,15 +1084,33 @@ function setupEvents() {
     const target = button.dataset.view === 'pipeline' ? $('.main-column') : button.dataset.view === 'followups' ? $('.side-card:first-child') : $('.side-card:last-child');
     target.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
   }));
-  window.addEventListener('offline', () => { $('#offlineBanner').hidden = false; setSyncState('error', 'Offline'); });
-  window.addEventListener('online', () => { $('#offlineBanner').hidden = true; void syncFromCloud(); });
+  window.addEventListener('offline', () => {
+    $('#offlineBanner').hidden = false;
+    setSyncState('error', 'Offline');
+    resumeLibrary?.handleConnectivityChange();
+  });
+  window.addEventListener('online', () => {
+    $('#offlineBanner').hidden = true;
+    resumeLibrary?.handleConnectivityChange();
+    void syncFromCloud();
+  });
 }
 
 async function init() {
   setupSelects();
+  resumeLibrary = createResumeLibrary({
+    document,
+    service: createResumeService({getClient: () => supabase}),
+    getSession: () => session,
+    getCloudState: () => cloudState,
+    openAccount: () => { if (!accountDialog.open) accountDialog.showModal(); },
+    showToast,
+    onResumesChanged: updateResumeOptions
+  });
   setupEvents();
   updateAuthModeUi();
   renderBaseProfile();
+  renderProfileAccess();
   render();
   if (location.hash === '#curriculos') openResumeLibrary();
   if (location.hash === '#aderencia') openProfileAnalyzer();
