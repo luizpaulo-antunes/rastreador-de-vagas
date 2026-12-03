@@ -8,36 +8,41 @@ import {buildUserProfileFromResumeText} from '../user-profile.js';
 
 const profile = buildUserProfileFromResumeText(`
 Senior QA Engineer with 10+ years of experience in software quality and test automation.
-Built Playwright and TypeScript automation suites for web applications.
-Integrated automated tests into CI/CD pipelines and GitHub Actions.
+Maintained a Playwright and TypeScript automation ecosystem with 248 spec files and 1,300+ test declarations covering more than 100 traceable product requirements.
+Designed REST API service clients and contract checks using OpenAPI, Ajv, and JSON Schema.
+Integrated automated tests into GitLab CI pipelines with smoke and regression profiles.
 Managed Jira traceability and investigated defects through root cause analysis.
 `);
 
-const analysis = analyzeJobDescription(`
+const jobDescription = `
 Job Summary
 We need a Senior QA Automation Engineer.
 Responsibilities: build Playwright and TypeScript automation, integrate tests into CI/CD,
 manage defects with a bug tracker, and investigate root causes.
 Qualifications: experience with Playwright, TypeScript, and Jira.
-`, {profile, title: 'Senior QA Automation Engineer'});
+`;
+
+const analysis = analyzeJobDescription(jobDescription, {profile, title: 'Senior QA Automation Engineer'});
 
 test('gera cover letter em português com cargo, empresa, nome e evidências do perfil', () => {
   const result = buildCoverLetter({
     profile,
     analysis,
     jobTitle: 'Senior QA Automation Engineer',
+    jobDescription,
     company: 'Acme Inc.',
     candidateName: 'Luiz Paulo Antunes',
     language: 'pt-BR',
   });
 
   assert.equal(result.language, 'pt-BR');
-  assert.equal(result.generatedFrom, 'profile-evidence');
+  assert.equal(result.generatedFrom, 'profile-evidence-and-job-context');
   assert.match(result.subject, /Senior QA Automation Engineer/);
   assert.match(result.body, /Acme Inc\./);
   assert.match(result.body, /Luiz Paulo Antunes/);
   assert.match(result.body, /Playwright/);
   assert.match(result.body, /CI\/CD/);
+  assert.match(result.body, /248 specs Playwright/);
   assert.ok(result.highlights.some(item => item.id === 'cicd'));
   assert.ok(result.highlights.some(item => item.id === 'playwright'));
 });
@@ -47,6 +52,7 @@ test('gera cover letter em inglês e não apresenta uma ferramenta ausente como 
     profile,
     analysis,
     jobTitle: 'Senior QA Automation Engineer',
+    jobDescription: `${jobDescription} This role supports crypto payments and stablecoin flows.`,
     company: 'Acme Inc.',
     candidateName: 'Luiz Paulo Antunes',
     language: 'en',
@@ -56,6 +62,10 @@ test('gera cover letter em inglês e não apresenta uma ferramenta ausente como 
   assert.match(result.body, /Hello Acme Inc\. recruiting team/);
   assert.match(result.body, /Best regards/);
   assert.match(result.body, /Playwright/);
+  assert.match(result.body, /payment flows/);
+  assert.match(result.body, /248 Playwright spec files/);
+  assert.doesNotMatch(result.body, /APIs REST|integrações|Testes manuais|Inglês|e quality gates/);
+  assert.doesNotMatch(result.body, /My resume reflects hands-on experience/);
   assert.doesNotMatch(result.body, /Docker/);
 });
 
@@ -63,6 +73,7 @@ test('usa evidências do perfil quando não há análise pronta e normaliza idio
   const result = buildCoverLetter({
     profile,
     jobTitle: 'QA Engineer',
+    jobDescription: 'A web QA role focused on exploratory and API testing.',
     language: 'es',
   });
 

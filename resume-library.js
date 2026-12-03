@@ -12,7 +12,7 @@ import {
   sortResumes,
   updateResumeMetadataEntry,
   validateResumeFile
-} from './resume-utils.js?v=17';
+} from './resume-utils.js?v=18';
 
 function triggerBlobDownload(document, blob, filename) {
   const url = URL.createObjectURL(blob);

@@ -46,7 +46,7 @@ As políticas RLS do `schema.sql` garantem que cada usuário só veja as própri
 - `resume-pdf.js`: extração local e validada do texto do PDF.
 - `user-profile.js`: transforma evidências do currículo em um perfil estruturado conservador.
 - `profile-data.js`: taxonomia de competências e motor local de aderência.
-- `cover-letter.js`: geração determinística e local de cover letters a partir do perfil e dos matches da vaga.
+- `cover-letter.js`: geração local e personalizada de cover letters a partir do perfil, dos matches e do contexto da vaga.
 - `account-isolation.js`: identifica cópias legadas exatas sem comparar vagas apenas “parecidas”.
 
 ## Publicação

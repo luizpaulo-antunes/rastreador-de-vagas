@@ -1,5 +1,5 @@
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=17';
-import {buildCoverLetter} from './cover-letter.js?v=17';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=18';
+import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -8,15 +8,15 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=17';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=17';
-import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=17';
-import {createUserStorage} from './user-storage.js?v=17';
-import {createResumeService} from './resume-service.js?v=17';
-import {createResumeLibrary} from './resume-library.js?v=17';
-import {createProfileService} from './profile-service.js?v=17';
-import {resumeLanguageLabel} from './resume-utils.js?v=17';
-import {extractPdfText} from './resume-pdf.js?v=17';
+} from './auth-utils.js?v=18';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=18';
+import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=18';
+import {createUserStorage} from './user-storage.js?v=18';
+import {createResumeService} from './resume-service.js?v=18';
+import {createResumeLibrary} from './resume-library.js?v=18';
+import {createProfileService} from './profile-service.js?v=18';
+import {resumeLanguageLabel} from './resume-utils.js?v=18';
+import {extractPdfText} from './resume-pdf.js?v=18';
 import {
   buildUserProfileFromResumeText,
   masterProfileHasResume,
@@ -24,8 +24,8 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=17';
-import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=17';
+} from './user-profile.js?v=18';
+import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -736,6 +736,7 @@ function generateCoverLetter() {
     profile: activeProfile(),
     analysis: lastAnalysis,
     jobTitle: lastAnalysis.title,
+    jobDescription: lastAnalysis.description,
     company: $('#coverLetterCompany').value,
     candidateName: $('#coverLetterName').value,
     language,
