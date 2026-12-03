@@ -1,4 +1,4 @@
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=14';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=15';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -7,15 +7,15 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=14';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=14';
-import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=14';
-import {createUserStorage} from './user-storage.js?v=14';
-import {createResumeService} from './resume-service.js?v=14';
-import {createResumeLibrary} from './resume-library.js?v=14';
-import {createProfileService} from './profile-service.js?v=14';
-import {resumeLanguageLabel} from './resume-utils.js?v=14';
-import {extractPdfText} from './resume-pdf.js?v=14';
+} from './auth-utils.js?v=15';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=15';
+import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=15';
+import {createUserStorage} from './user-storage.js?v=15';
+import {createResumeService} from './resume-service.js?v=15';
+import {createResumeLibrary} from './resume-library.js?v=15';
+import {createProfileService} from './profile-service.js?v=15';
+import {resumeLanguageLabel} from './resume-utils.js?v=15';
+import {extractPdfText} from './resume-pdf.js?v=15';
 import {
   buildUserProfileFromResumeText,
   masterProfileHasResume,
@@ -23,8 +23,8 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=14';
-import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=14';
+} from './user-profile.js?v=15';
+import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=15';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -701,6 +701,22 @@ function analysisItems(items, emptyMessage) {
   return items.map(item => `<article class="analysis-item"><strong>${escapeHtml(item.label)}<span>${escapeHtml(item.years || item.levelLabel)}</span></strong><p>${escapeHtml(item.evidence)}</p></article>`).join('');
 }
 
+function analysisBreakdown(items) {
+  const labels = {
+    required: 'Obrigatórios',
+    general: 'Contexto da vaga',
+    responsibilities: 'Responsabilidades',
+    preferred: 'Desejáveis',
+    skills: 'Habilidades',
+  };
+  if (!items?.length) return '<p class="empty-inline">Nenhum requisito reconhecido para detalhar.</p>';
+  return items.map(item => {
+    const score = item.score ?? 0;
+    const detail = `${item.matchedCount} atendido${item.matchedCount === 1 ? '' : 's'} de ${item.criterionCount}`;
+    return `<div class="analysis-breakdown-item"><div><strong>${escapeHtml(labels[item.section] || item.section)}</strong><span>${score}%</span></div><div class="analysis-breakdown-track"><i style="--breakdown-score:${score}%"></i></div><small>${detail}${item.gapCount ? ` · ${item.gapCount} lacuna${item.gapCount === 1 ? '' : 's'}` : ''}</small></div>`;
+  }).join('');
+}
+
 function runFitAnalysis(event) {
   event.preventDefault();
   const profile = activeProfile();
@@ -710,7 +726,7 @@ function runFitAnalysis(event) {
   }
   const title = $('#analysisJobTitle').value.trim();
   const description = $('#analysisJobDescription').value.trim();
-  const result = analyzeJobDescription(description, {profile});
+  const result = analyzeJobDescription(description, {profile, title});
   lastAnalysis = {...result, title, description};
   analysisDraft = {title, description};
   userStorage.saveAnalysisDraft(analysisDraft);
@@ -722,10 +738,12 @@ function runFitAnalysis(event) {
   $('#analysisTitle').textContent = result.recommendation.title;
   const coverage = `${result.evaluatedRequirementCount} de ${result.totalRequirementCount} itens da vaga puderam ser comparados com o perfil.`;
   const unmapped = result.unmappedRequirementCount ? ` ${result.unmappedRequirementCount} não ${result.unmappedRequirementCount === 1 ? 'foi mapeado' : 'foram mapeados'} automaticamente e não ${result.unmappedRequirementCount === 1 ? 'entrou' : 'entraram'} na nota.` : '';
-  $('#analysisSummary').textContent = `${result.recommendation.text} ${coverage}${unmapped}`;
+  const confidence = `Cobertura automática ${result.coverageLabel} (${result.recognizedCoverage}%).`;
+  $('#analysisSummary').textContent = `${result.recommendation.text} ${coverage}${unmapped} ${confidence}`;
   const scoreCard = $('#analysisScoreCard');
   scoreCard.classList.remove('success', 'accent', 'warning', 'danger', 'neutral');
   scoreCard.classList.add(result.recommendation.tone);
+  $('#analysisBreakdown').innerHTML = analysisBreakdown(result.scoreBreakdown);
   $('#analysisMatches').innerHTML = analysisItems(result.matches, 'Nenhuma evidência forte foi detectada.');
   $('#analysisPartials').innerHTML = analysisItems(result.partials, 'Nenhuma experiência parcial ou recente detectada.');
   $('#analysisGaps').innerHTML = analysisItems(result.gaps, 'Nenhuma lacuna explícita foi detectada no texto.');

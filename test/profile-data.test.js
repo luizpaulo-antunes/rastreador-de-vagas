@@ -16,8 +16,8 @@ Used Java, Kotlin and JavaScript for automated testing and SQL for data validati
 Completed higher education in Information Technology.
 `);
 
-function analyze(description) {
-  return analyzeJobDescription(description, {profile: candidateProfile});
+function analyze(description, options = {}) {
+  return analyzeJobDescription(description, {profile: candidateProfile, ...options});
 }
 
 const completeVacancy = `
@@ -149,6 +149,34 @@ test('headings com markdown e conteúdo na mesma linha são reconhecidos', () =>
 
   assert.equal(result.totalRequirementCount, 4);
   assert.equal(result.evaluatedRequirementCount, 4);
+});
+
+test('normaliza variações de escrita e agrupa ferramentas equivalentes por família', () => {
+  const result = analyze(`
+Qualifications and Job Requirements:
+Experiência com bug-tracking e Linear tickets.
+Experiência em CI-CD e investigação de flaky tests.
+Boa comunicação e problem-solving.
+What We Offer:
+Autonomia para organizar o horário e benefícios competitivos.
+Why You’ll Like Working Here:
+Uma cultura com autonomia, colaboração e desenvolvimento.
+`);
+
+  assert.equal(result.totalRequirementCount, 3);
+  assert.ok(result.matches.some(item => item.id === 'jira'));
+  assert.ok(result.matches.some(item => item.id === 'cicd'));
+  assert.ok(result.gaps.some(item => item.id === 'strategy'));
+  assert.ok(result.matches.some(item => item.id === 'collaboration'));
+  assert.equal(result.recognizedCoverage, 100);
+  assert.ok(result.scoreBreakdown.some(item => item.section === 'required'));
+});
+
+test('usa o título para complementar senioridade quando a descrição não informa anos', () => {
+  const result = analyze('Experiência com Selenium.', {title: 'Senior QA Automation Engineer'});
+
+  assert.ok(result.matches.some(item => item.id === 'seniority'));
+  assert.equal(result.matches.find(item => item.id === 'seniority').factor, 1);
 });
 
 test('itens não mapeados ficam transparentes e não viram lacunas inventadas', () => {

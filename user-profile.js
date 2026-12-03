@@ -1,4 +1,4 @@
-import {SKILL_CATALOG} from './profile-data.js?v=14';
+import {SKILL_CATALOG} from './profile-data.js?v=15';
 
 const ACTION_TERMS = [
   'built', 'created', 'developed', 'designed', 'implemented', 'maintained', 'automated', 'tested', 'validated', 'used', 'worked with',

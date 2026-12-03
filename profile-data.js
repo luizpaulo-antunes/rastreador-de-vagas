@@ -9,17 +9,17 @@ const LEVELS = {
 };
 
 export const SKILL_CATALOG = [
-  {id: 'qa', label: 'QA / Test Automation', group: 'Qualidade', weight: 2, aliases: ['qa automation', 'quality assurance', 'test automation', 'automation engineer', 'qa engineer', 'sdet', 'software testing', 'engenheiro de qualidade', 'analista de qualidade', 'analista de testes', 'testes de software', 'automação de testes']},
+  {id: 'qa', label: 'QA / Test Automation', group: 'Qualidade', weight: 2, aliases: ['qa automation', 'quality assurance', 'test automation', 'automation engineer', 'qa engineer', 'sdet', 'software engineer in test', 'software development engineer in test', 'test engineer', 'end to end testing', 'e2e testing', 'e2e automation', 'software testing', 'engenheiro de qualidade', 'analista de qualidade', 'analista de testes', 'testes de software', 'automação de testes']},
   {id: 'manual', label: 'Testes manuais, funcionais e exploratórios', group: 'Qualidade', weight: 1, aliases: ['manual testing', 'manual qa', 'exploratory testing', 'functional testing', 'usability testing', 'testes manuais', 'testes exploratórios', 'testes funcionais', 'testes de usabilidade', 'usabilidade']},
-  {id: 'strategy', label: 'Estratégia, smoke, regressão e release', group: 'Qualidade', weight: 1, aliases: ['test strategy', 'test planning', 'regression strategy', 'regression testing', 'unit testing', 'smoke testing', 'release readiness', 'go / no-go', 'go/no-go', 'defect management', 'estratégia de testes', 'planejamento de testes', 'cenários de testes', 'ciclos de testes', 'testes unitários', 'testes de regressão', 'elaboração de testes', 'execução de testes', 'prontidão de release']},
-  {id: 'leadership', label: 'Liderança de QA', group: 'Qualidade', weight: 1, aliases: ['qa lead', 'test lead', 'qa manager', 'technical leadership', 'lead quality', 'leadership', 'liderança']},
+  {id: 'strategy', label: 'Estratégia, smoke, regressão e release', group: 'Qualidade', weight: 1, aliases: ['test strategy', 'test planning', 'regression strategy', 'regression testing', 'unit testing', 'smoke testing', 'release readiness', 'go / no-go', 'go/no-go', 'defect management', 'flaky test', 'flaky tests', 'test reliability', 'self healing automation', 'estratégia de testes', 'planejamento de testes', 'cenários de testes', 'ciclos de testes', 'testes unitários', 'testes de regressão', 'elaboração de testes', 'execução de testes', 'prontidão de release']},
+  {id: 'leadership', label: 'Liderança de QA', group: 'Qualidade', weight: 1, aliases: ['qa lead', 'test lead', 'qa manager', 'technical leadership', 'lead quality', 'leadership', 'mentor', 'mentoring', 'mentor teammates', 'liderança', 'mentoria']},
   {id: 'education', label: 'Formação superior em tecnologia', group: 'Formação', weight: 1, aliases: ['ensino superior', 'higher education', 'college degree', 'university degree', 'technology degree', 'ciência da computação', 'ciencia da computacao', 'engenharia de software', 'tecnologia da informação', 'tecnologia da informacao']},
   {id: 'playwright', label: 'Playwright', group: 'Automação', weight: 1.3, aliases: ['playwright']},
   {id: 'typescript', label: 'TypeScript', group: 'Automação', weight: 1, aliases: ['typescript']},
   {id: 'node', label: 'Node.js / npm', group: 'Automação', weight: 1, aliases: ['node.js', 'nodejs', 'node js', 'npm']},
   {id: 'selenium', label: 'Selenium WebDriver', group: 'Automação', weight: 1, aliases: ['selenium', 'webdriver']},
   {id: 'cucumber', label: 'Cucumber / Gherkin / BDD', group: 'Automação', weight: 1, aliases: ['cucumber', 'gherkin', 'bdd', 'behavior driven']},
-  {id: 'appium', label: 'Appium / Mobile', group: 'Automação', weight: 1, aliases: ['appium', 'mobile testing', 'mobile automation', 'automação mobile', 'testes mobile', 'aplicações mobile', 'aplicacoes mobile', 'compatibilidade mobile', 'android e ios']},
+  {id: 'appium', label: 'Appium / Mobile', group: 'Automação', weight: 1, aliases: ['appium', 'mobile testing', 'mobile automation', 'mobile applications', 'automação mobile', 'testes mobile', 'aplicações mobile', 'aplicacoes mobile', 'compatibilidade mobile', 'android e ios']},
   {id: 'testcomplete', label: 'TestComplete', group: 'Automação', weight: 1, aliases: ['testcomplete']},
   {id: 'robot', label: 'Robot Framework', group: 'Automação', weight: 1, aliases: ['robot framework']},
   {id: 'maestro', label: 'Maestro', group: 'Automação', weight: 1, aliases: ['maestro']},
@@ -39,7 +39,7 @@ export const SKILL_CATALOG = [
   {id: 'maven', label: 'Maven', group: 'Entrega', weight: 1, aliases: ['maven']},
   {id: 'ruby', label: 'Ruby / HTTParty', group: 'Linguagens', weight: 1, aliases: ['ruby', 'httparty']},
   {id: 'kotlin', label: 'Kotlin / Android', group: 'Linguagens', weight: 1, aliases: ['kotlin', 'jetpack compose', 'android']},
-  {id: 'api', label: 'APIs REST e integrações', group: 'API e contratos', weight: 1.5, aliases: ['api testing', 'api automation', 'rest api', 'restful', 'rest APIs', 'backend testing', 'integration testing', 'teste de api', 'testes de api', 'testes de integração', 'validar integrações', 'apis rest', 'integrações', 'sdks de terceiros', 'serviços externos']},
+  {id: 'api', label: 'APIs REST e integrações', group: 'API e contratos', weight: 1.5, aliases: ['api testing', 'api automation', 'application programming interface', 'rest api', 'restful', 'rest APIs', 'backend testing', 'integration testing', 'teste de api', 'testes de api', 'testes de integração', 'validar integrações', 'apis rest', 'integrações', 'sdks de terceiros', 'serviços externos']},
   {id: 'openapi', label: 'OpenAPI / Swagger', group: 'API e contratos', weight: 1, aliases: ['openapi', 'swagger']},
   {id: 'jsonschema', label: 'JSON Schema / Ajv / contratos', group: 'API e contratos', weight: 1, aliases: ['json schema', 'ajv', 'contract testing', 'contract tests', 'schema validation', 'validação de schema']},
   {id: 'jackson', label: 'Jackson', group: 'API e contratos', weight: 1, aliases: ['jackson']},
@@ -62,14 +62,14 @@ export const SKILL_CATALOG = [
   {id: 'openshift', label: 'OpenShift', group: 'Infraestrutura', weight: 1, aliases: ['openshift', 'open shift']},
   {id: 'k6', label: 'K6', group: 'Qualidade', weight: 1, aliases: ['k6']},
   {id: 'performance', label: 'Performance / JMeter', group: 'Qualidade', weight: 1, aliases: ['jmeter', 'performance testing', 'load testing', 'stress testing', 'teste de performance', 'testes de carga']},
-  {id: 'observability', label: 'Logs / Datadog / causa-raiz', group: 'Observabilidade', weight: 1, aliases: ['datadog', 'logs', 'monitoring', 'apm', 'root cause analysis', 'observability', 'observabilidade', 'causa raiz', 'debugging', 'análise de logs', 'analise de logs']},
+  {id: 'observability', label: 'Logs / Datadog / causa-raiz', group: 'Observabilidade', weight: 1, aliases: ['datadog', 'logs', 'monitoring', 'apm', 'root cause analysis', 'root causes', 'flaky test investigation', 'environment configuration', 'observability', 'observabilidade', 'causa raiz', 'debugging', 'debug', 'análise de logs', 'analise de logs']},
   {id: 'mobileprofiling', label: 'Xcode Instruments / Android Profiler', group: 'Observabilidade', weight: 1, aliases: ['xcode instruments', 'android studio profiler', 'android profiler']},
   {id: 'kibana', label: 'Kibana', group: 'Observabilidade', weight: 1, aliases: ['kibana', 'elastic stack', 'elk']},
-  {id: 'jira', label: 'Jira / rastreabilidade', group: 'Gestão', weight: 1, aliases: ['jira', 'traceability', 'test management', 'rastreabilidade']},
+  {id: 'jira', label: 'Jira / bug tracking e rastreabilidade', group: 'Gestão', weight: 1, aliases: ['jira', 'linear', 'youtrack', 'azure devops', 'github issues', 'bugzilla', 'redmine', 'issue tracking', 'issue tracker', 'bug tracking', 'bug tracker', 'bugtracker', 'defect tracking', 'defect management', 'ticket management', 'ticketing system', 'traceability', 'test management', 'rastreabilidade']},
   {id: 'testrail', label: 'TestRail', group: 'Gestão', weight: 1, aliases: ['testrail']},
   {id: 'agile', label: 'Agile / Scrum / Kanban', group: 'Gestão', weight: 1, aliases: ['agile', 'scrum', 'kanban', 'metodologias ágeis', 'cerimônias ágeis', 'práticas de desenvolvimento', 'melhoria contínua']},
-  {id: 'collaboration', label: 'Comunicação e colaboração', group: 'Gestão', weight: 1, aliases: ['boa comunicação', 'trabalhar em equipe', 'postura colaborativa', 'compartilhar conhecimento', 'communication skills', 'teamwork', 'collaboration']},
-  {id: 'ownership', label: 'Autonomia, investigação e gestão de riscos', group: 'Qualidade', weight: 1, aliases: ['perfil analítico', 'perfil investigativo', 'autonomia', 'senso de responsabilidade', 'antecipar problemas', 'atenção aos detalhes', 'proativa', 'proativo', 'identify risks', 'problem solving']},
+  {id: 'collaboration', label: 'Comunicação e colaboração', group: 'Gestão', weight: 1, aliases: ['boa comunicação', 'trabalhar em equipe', 'postura colaborativa', 'compartilhar conhecimento', 'communication skills', 'written communication', 'verbal communication', 'teamwork', 'collaboration', 'collaborate', 'collaborated', 'collaborating']},
+  {id: 'ownership', label: 'Autonomia, investigação e gestão de riscos', group: 'Qualidade', weight: 1, aliases: ['perfil analítico', 'perfil investigativo', 'autonomia', 'autonomous', 'independently', 'independent', 'senso de responsabilidade', 'antecipar problemas', 'atenção aos detalhes', 'proativa', 'proativo', 'identify risks', 'problem solving', 'problem solving skills']},
   {id: 'sql', label: 'SQL e validação de dados', group: 'Dados', weight: 1, aliases: ['sql', 'database testing', 'data validation', 'validação de dados']},
   {id: 'db2', label: 'DB2', group: 'Dados', weight: 1, aliases: ['db2']},
   {id: 'nosql', label: 'NoSQL', group: 'Dados', weight: 1, aliases: ['nosql', 'no sql']},
@@ -79,9 +79,9 @@ export const SKILL_CATALOG = [
   {id: 'security', label: 'Segurança e dados sensíveis', group: 'Segurança', weight: 1, aliases: ['security testing', 'cybersecurity', 'pii', 'security validation', 'teste de segurança', 'testes de segurança', 'segurança', 'vulnerabilidades']},
   {id: 'mobilesecurity', label: 'OWASP Mobile / SAST / DAST', group: 'Segurança', weight: 1, aliases: ['owasp mobile', 'mobile top 10', 'sast', 'dast']},
   {id: 'accessibility', label: 'Acessibilidade / WCAG', group: 'Qualidade', weight: 1, aliases: ['accessibility testing', 'acessibilidade', 'wcag']},
-  {id: 'ai', label: 'Testes de IA, LLM, RAG e agentes', group: 'IA', weight: 1.2, aliases: ['ai testing', 'llm testing', 'agentic ai', 'ai agent', 'ai agents', 'large language model', 'llm', 'rag', 'mcp', 'inteligência artificial']},
-  {id: 'aicoding', label: 'Claude Code / ferramentas de IA', group: 'IA', weight: 1, aliases: ['claude code', 'cursor', 'ai coding tools', 'github copilot']},
-  {id: 'deepeval', label: 'DeepEval / RAGAS', group: 'IA', weight: 1, aliases: ['deepeval', 'ragas', 'llm evaluation']},
+  {id: 'ai', label: 'Testes de IA, LLM, RAG e agentes', group: 'IA', weight: 1.2, aliases: ['ai testing', 'llm testing', 'agentic ai', 'agentic testing', 'agentic workflow', 'agentic workflows', 'ai agent', 'ai agents', 'autonomous agent', 'autonomous agents', 'qa agent', 'qa agents', 'self healing automation', 'ai first testing', 'ai powered applications', 'llm outputs', 'agent behavior', 'non deterministic workflows', 'large language model', 'llm', 'rag', 'mcp', 'inteligência artificial']},
+  {id: 'aicoding', label: 'Claude Code / ferramentas de IA', group: 'IA', weight: 1, aliases: ['claude code', 'cursor', 'cursor agents', 'agentic coding', 'ai coding tools', 'github copilot']},
+  {id: 'deepeval', label: 'DeepEval / RAGAS', group: 'IA', weight: 1, aliases: ['deepeval', 'ragas', 'llm evaluation', 'llm evaluation pipeline', 'llm evaluation pipelines', 'evaluation pipeline']},
   {id: 'healthcare', label: 'Healthcare', group: 'Domínio', weight: 1, aliases: ['healthcare', 'health tech', 'medical', 'saúde']},
   {id: 'insurance', label: 'Seguros', group: 'Domínio', weight: 1, aliases: ['insurance', 'claims', 'seguro', 'sinistro']},
   {id: 'english', label: 'Inglês', group: 'Idiomas', weight: 1.3, aliases: ['english', 'inglês']},
@@ -91,14 +91,25 @@ function normalize(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[‐‑‒–—]/g, '-');
 }
 
+function matchText(value) {
+  return normalize(value)
+    .replace(/[’']/g, '')
+    .replace(/[^a-z0-9+#]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function singularToken(value) {
+  if (value.length > 4 && value.endsWith('ies')) return `${value.slice(0, -3)}y`;
+  if (value.length > 4 && value.endsWith('s') && !value.endsWith('ss')) return value.slice(0, -1);
+  return value;
+}
+
 function containsAlias(text, alias) {
-  const term = normalize(alias).trim();
-  if (!term) return false;
-  if (/^[a-z0-9+#./-]{1,4}$/.test(term)) {
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`, 'i').test(text);
-  }
-  return text.includes(term);
+  const sourceTokens = matchText(text).split(' ').filter(Boolean).map(singularToken);
+  const termTokens = matchText(alias).split(' ').filter(Boolean).map(singularToken);
+  if (!termTokens.length || termTokens.length > sourceTokens.length) return false;
+  return sourceTokens.some((_, index) => termTokens.every((token, offset) => sourceTokens[index + offset] === token));
 }
 
 function recommendationFor(score, count) {
@@ -119,10 +130,14 @@ const SECTION_WEIGHTS = {
 
 const SECTION_HEADINGS = [
   {section: 'preferred', labels: ['requisitos desejaveis', 'diferenciais', 'qualificacoes desejaveis', 'nice to have', 'preferred qualifications', 'preferred skills']},
-  {section: 'required', labels: ['requisitos obrigatorios', 'requisitos', 'qualificacoes obrigatorias', 'must have', 'requirements', 'required qualifications', 'required skills', 'what we are looking for']},
+  {section: 'required', labels: ['requisitos obrigatorios', 'requisitos', 'qualificacoes obrigatorias', 'qualifications and job requirements', 'qualifications and requirements', 'job requirements', 'qualifications', 'minimum qualifications', 'must have', 'requirements', 'required qualifications', 'required skills', 'what we are looking for']},
   {section: 'responsibilities', labels: ['responsabilidades', 'principais responsabilidades', 'atividades', 'atribuicoes', 'key responsibilities', 'responsibilities', "what you'll do", 'what you will do']},
   {section: 'skills', labels: ['habilidades', 'competencias', 'perfil comportamental', 'soft skills', 'behavioral skills']},
+  {section: 'ignore', labels: ['what we offer', 'benefits', 'perks', 'why youll like working here', 'why you will like working here', 'why join us', 'our benefits', 'compensation and benefits']},
 ];
+
+const REQUIRED_CUES = ['required', 'mandatory', 'must have', 'essential', 'obrigatorio', 'obrigatoria', 'necessario', 'necessaria'];
+const PREFERRED_CUES = ['preferred', 'nice to have', 'bonus', 'plus', 'desejavel', 'diferencial'];
 
 function cleanRequirementLine(value) {
   return String(value || '')
@@ -136,13 +151,21 @@ function cleanRequirementLine(value) {
 
 function sectionHeadingFor(line) {
   const separator = line.search(/[:：]/u);
-  const candidate = normalize(separator >= 0 ? line.slice(0, separator) : line).replace(/\s+/g, ' ').trim();
-  const heading = SECTION_HEADINGS.find(item => item.labels.includes(candidate));
+  const candidate = matchText(separator >= 0 ? line.slice(0, separator) : line);
+  const heading = SECTION_HEADINGS.find(item => item.labels.some(label => matchText(label) === candidate));
   if (!heading) return null;
   return {
     section: heading.section,
     remainder: separator >= 0 ? cleanRequirementLine(line.slice(separator + 1)) : '',
   };
+}
+
+function inferredSectionFor(line, currentSection) {
+  if (currentSection !== 'general') return currentSection;
+  const candidate = matchText(line);
+  if (REQUIRED_CUES.some(cue => containsAlias(candidate, cue))) return 'required';
+  if (PREFERRED_CUES.some(cue => containsAlias(candidate, cue))) return 'preferred';
+  return currentSection;
 }
 
 function splitRequirementSentences(line) {
@@ -164,11 +187,13 @@ function parseRequirementUnits(description) {
     const heading = sectionHeadingFor(line);
     if (heading) {
       section = heading.section;
-      if (!heading.remainder) continue;
+      if (section === 'ignore' || !heading.remainder) continue;
       for (const text of splitRequirementSentences(heading.remainder)) units.push({text, section});
       continue;
     }
-    for (const text of splitRequirementSentences(line)) units.push({text, section});
+    if (section === 'ignore') continue;
+    const lineSection = inferredSectionFor(line, section);
+    for (const text of splitRequirementSentences(line)) units.push({text, section: lineSection});
   }
   return units;
 }
@@ -228,6 +253,37 @@ function senioritySignalFor(text, profile) {
   };
 }
 
+function senioritySignalForTitle(title, profile) {
+  const normalizedTitle = normalize(title);
+  if (!profile || !normalizedTitle) return null;
+  const requiredLevel = /\b(?:principal|staff|lead|manager|gerente|lider|senior|sênior|sr)\b/i.test(normalizedTitle)
+    ? 'senior'
+    : /\b(?:mid|middle|pleno)\b/i.test(normalizedTitle)
+      ? 'mid'
+      : /\b(?:junior|jr)\b/i.test(normalizedTitle)
+        ? 'junior'
+        : null;
+  if (!requiredLevel) return null;
+
+  const candidate = normalizedProfileSeniority(profile);
+  const requiredRank = {junior: 1, mid: 2, senior: 3}[requiredLevel];
+  const candidateRank = {unknown: 0, junior: 1, mid: 2, senior: 3}[candidate.level] || 0;
+  const factor = candidateRank >= requiredRank
+    ? candidate.years === null ? 0.75 : 1
+    : candidateRank === requiredRank - 1 ? 0.35 : 0;
+  return {
+    id: 'seniority',
+    label: `Senioridade do cargo (${requiredLevel})`,
+    group: 'Experiência',
+    level: factor === 1 ? 'expert' : factor > 0 ? 'working' : 'gap',
+    factor,
+    levelLabel: factor === 1 ? 'Forte' : factor > 0 ? 'Prática' : 'Lacuna',
+    weight: 1.5,
+    years: candidate.yearsLabel,
+    evidence: candidate.evidence,
+  };
+}
+
 function displayItemsFrom(signals) {
   return [...new Map(signals.map(item => [item.id, item])).values()];
 }
@@ -260,6 +316,7 @@ export function analyzeJobDescription(description, options = {}) {
   const requirementUnits = parseRequirementUnits(description);
   const evaluatedUnits = [];
   const allSignals = [];
+  const scoringCriteria = [];
 
   for (const unit of requirementUnits) {
     const normalized = normalize(unit.text);
@@ -274,19 +331,48 @@ export function analyzeJobDescription(description, options = {}) {
     const signalWeight = uniqueSignals.reduce((sum, item) => sum + item.weight, 0);
     const earnedSignalWeight = uniqueSignals.reduce((sum, item) => sum + item.weight * item.factor, 0);
     const unitFactor = signalWeight ? earnedSignalWeight / signalWeight : 0;
-    const unitWeight = SECTION_WEIGHTS[unit.section] * Math.min(3, Math.max(1, signalWeight));
+    const unitWeight = uniqueSignals.reduce((sum, item) => sum + SECTION_WEIGHTS[unit.section] * item.weight, 0);
     evaluatedUnits.push({...unit, factor: unitFactor, weight: unitWeight, signalCount: uniqueSignals.length});
     allSignals.push(...uniqueSignals);
+    scoringCriteria.push(...uniqueSignals.map(item => ({
+      section: unit.section,
+      factor: item.factor,
+      weight: SECTION_WEIGHTS[unit.section] * item.weight,
+    })));
   }
 
-  const totalWeight = evaluatedUnits.reduce((sum, unit) => sum + unit.weight, 0);
-  const earnedWeight = evaluatedUnits.reduce((sum, unit) => sum + unit.weight * unit.factor, 0);
+  const hasDescriptionSeniority = allSignals.some(item => item.id === 'seniority');
+  const titleSeniority = !hasDescriptionSeniority ? senioritySignalForTitle(options.title, profile) : null;
+  if (titleSeniority) {
+    allSignals.push(titleSeniority);
+    scoringCriteria.push({section: 'required', factor: titleSeniority.factor, weight: SECTION_WEIGHTS.required * titleSeniority.weight});
+  }
+
+  const totalWeight = scoringCriteria.reduce((sum, criterion) => sum + criterion.weight, 0);
+  const earnedWeight = scoringCriteria.reduce((sum, criterion) => sum + criterion.weight * criterion.factor, 0);
   const rawScore = totalWeight ? earnedWeight / totalWeight * 100 : 0;
   const score = Math.max(0, Math.min(100, Math.round(Number.isFinite(rawScore) ? rawScore : 0)));
   const unique = displayItemsFrom(allSignals);
   const evaluatedRequirementCount = evaluatedUnits.length;
   const totalRequirementCount = requirementUnits.length;
   const unmappedRequirementCount = Math.max(0, totalRequirementCount - evaluatedRequirementCount);
+  const scoreBreakdown = ['required', 'general', 'responsibilities', 'preferred', 'skills']
+    .map(section => {
+      const criteria = scoringCriteria.filter(item => item.section === section);
+      const weight = criteria.reduce((sum, item) => sum + item.weight, 0);
+      const earned = criteria.reduce((sum, item) => sum + item.weight * item.factor, 0);
+      return {
+        section,
+        score: weight ? Math.round(earned / weight * 100) : null,
+        matchedCount: criteria.filter(item => item.factor >= 0.75).length,
+        partialCount: criteria.filter(item => item.factor > 0 && item.factor < 0.75).length,
+        gapCount: criteria.filter(item => item.factor === 0).length,
+        criterionCount: criteria.length,
+      };
+    })
+    .filter(item => item.criterionCount > 0);
+  const recognizedCoverage = totalRequirementCount ? Math.round(evaluatedRequirementCount / totalRequirementCount * 100) : 0;
+  const coverageLabel = recognizedCoverage >= 75 ? 'alta' : recognizedCoverage >= 45 ? 'média' : 'baixa';
   return {
     score,
     detectedCount: evaluatedRequirementCount,
@@ -297,6 +383,10 @@ export function analyzeJobDescription(description, options = {}) {
     matches: unique.filter(item => item.factor >= 0.75),
     partials: unique.filter(item => item.factor > 0 && item.factor < 0.75),
     gaps: unique.filter(item => item.factor === 0),
+    scoreBreakdown,
+    recognizedCoverage,
+    coverageLabel,
+    requiredGapCount: scoringCriteria.filter(item => item.section === 'required' && item.factor === 0).length,
     recommendation: recommendationFor(score, evaluatedRequirementCount),
   };
 }
