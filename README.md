@@ -10,7 +10,7 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Exportação JSON e CSV.
 - Onboarding obrigatório por conta: após entrar, cada pessoa envia o próprio currículo antes de usar o rastreador.
 - Biblioteca privada de currículos em PDF por conta, com upload, download, substituição, exclusão e versão principal.
-- Perfil profissional consolidado a partir de todas as versões enviadas, analisador de aderência local que separa competências atômicas, normaliza variações e agrupa famílias equivalentes (como Jira, Linear e bug tracking) sem enviar o texto da vaga a terceiros, e geração editável de cover letters em português ou inglês usando apenas as evidências do perfil.
+- Perfil profissional consolidado a partir de todas as versões enviadas, analisador de aderência local que separa competências atômicas, normaliza variações e agrupa famílias equivalentes (como Jira, Linear e bug tracking) sem enviar o texto da vaga a terceiros, e geração editável de cover letters em português ou inglês usando apenas as evidências do perfil, com exportação para PDF.
 - Recuperação de senha por e-mail, incluindo criação da nova senha no celular.
 - Instalação como app quando servido por HTTPS.
 

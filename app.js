@@ -1,5 +1,5 @@
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=16';
-import {buildCoverLetter} from './cover-letter.js?v=16';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=17';
+import {buildCoverLetter} from './cover-letter.js?v=17';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -8,15 +8,15 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=16';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=16';
-import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=16';
-import {createUserStorage} from './user-storage.js?v=16';
-import {createResumeService} from './resume-service.js?v=16';
-import {createResumeLibrary} from './resume-library.js?v=16';
-import {createProfileService} from './profile-service.js?v=16';
-import {resumeLanguageLabel} from './resume-utils.js?v=16';
-import {extractPdfText} from './resume-pdf.js?v=16';
+} from './auth-utils.js?v=17';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=17';
+import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=17';
+import {createUserStorage} from './user-storage.js?v=17';
+import {createResumeService} from './resume-service.js?v=17';
+import {createResumeLibrary} from './resume-library.js?v=17';
+import {createProfileService} from './profile-service.js?v=17';
+import {resumeLanguageLabel} from './resume-utils.js?v=17';
+import {extractPdfText} from './resume-pdf.js?v=17';
 import {
   buildUserProfileFromResumeText,
   masterProfileHasResume,
@@ -24,8 +24,8 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=16';
-import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=16';
+} from './user-profile.js?v=17';
+import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=17';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -771,6 +771,33 @@ function downloadCoverLetter() {
   if (!text) return;
   download(coverLetterFilename(lastAnalysis?.title, $('#coverLetterLanguage').value), `${text}\n`, 'text/plain;charset=utf-8');
   $('#coverLetterStatus').textContent = 'Cover letter baixada em formato .txt.';
+}
+
+function exportCoverLetterPdf() {
+  const text = $('#coverLetterText').value.trim();
+  if (!text) return;
+  const popup = window.open('', '_blank');
+  if (!popup) {
+    $('#coverLetterStatus').textContent = 'Permita pop-ups para exportar a cover letter em PDF.';
+    return;
+  }
+  const title = coverLetterFilename(lastAnalysis?.title, $('#coverLetterLanguage').value).replace(/\.txt$/, '');
+  const formattedText = escapeHtml(text).replace(/\n/g, '<br>');
+  popup.document.write(`<!doctype html><html lang="${$('#coverLetterLanguage').value === 'en' ? 'en' : 'pt-BR'}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+    @page { size: A4; margin: 24mm 22mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #17202a; background: #fff; font-family: Arial, Helvetica, sans-serif; font-size: 12pt; line-height: 1.55; }
+    main { max-width: 170mm; margin: 0 auto; white-space: normal; overflow-wrap: anywhere; }
+    @media print { body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+  </style></head><body><main>${formattedText}</main></body></html>`);
+  popup.document.close();
+  const print = () => {
+    popup.focus();
+    popup.print();
+  };
+  if (popup.document.readyState === 'complete') window.setTimeout(print, 150);
+  else popup.addEventListener('load', print, {once: true});
+  $('#coverLetterStatus').textContent = 'Documento aberto para impressão. Escolha “Salvar como PDF”.';
 }
 
 function runFitAnalysis(event) {
@@ -1580,6 +1607,7 @@ function setupEvents() {
   $('#generateCoverLetterBtn').addEventListener('click', generateCoverLetter);
   $('#copyCoverLetterBtn').addEventListener('click', () => void copyCoverLetter());
   $('#downloadCoverLetterBtn').addEventListener('click', downloadCoverLetter);
+  $('#exportCoverLetterPdfBtn').addEventListener('click', exportCoverLetterPdf);
   for (const id of ['analysisJobTitle', 'analysisJobDescription']) $(`#${id}`).addEventListener('input', () => {
     analysisDraft = {title: $('#analysisJobTitle').value, description: $('#analysisJobDescription').value};
     userStorage.saveAnalysisDraft(analysisDraft);

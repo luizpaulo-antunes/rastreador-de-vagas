@@ -86,6 +86,7 @@ test('contrato da interface expõe edição, cópia e download da carta', () => 
     'coverLetterText',
     'copyCoverLetterBtn',
     'downloadCoverLetterBtn',
+    'exportCoverLetterPdfBtn',
     'coverLetterStatus',
   ]) {
     assert.match(indexHtml, new RegExp(`\\bid=["']${id}["']`), `Elemento #${id} não encontrado`);
@@ -95,4 +96,6 @@ test('contrato da interface expõe edição, cópia e download da carta', () => 
   assert.match(appSource, /buildCoverLetter\(/);
   assert.match(appSource, /navigator\.clipboard\?\.writeText/);
   assert.match(appSource, /download\(coverLetterFilename/);
+  assert.match(appSource, /window\.open\('', '_blank'\)/);
+  assert.match(appSource, /Escolha “Salvar como PDF”/);
 });
