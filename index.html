@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=15">
+  <link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body data-mobile-view="pipeline">
   <div class="app-shell">
@@ -324,6 +324,27 @@
           <section class="analysis-list-card"><h3>Parcial / recente</h3><div id="analysisPartials"></div></section>
           <section class="analysis-list-card"><h3>Lacunas reais</h3><div id="analysisGaps"></div></section>
         </div>
+        <section class="cover-letter-panel" id="coverLetterPanel" aria-labelledby="coverLetterTitle" hidden>
+          <div class="cover-letter-heading">
+            <div><p class="eyebrow">CANDIDATURA</p><h3 id="coverLetterTitle">Criar cover letter</h3></div>
+            <span class="privacy-badge">Gerada localmente</span>
+          </div>
+          <p class="cover-letter-note">O texto usa somente evidências do seu perfil e os pontos atendidos nesta vaga. Revise e personalize antes de enviar.</p>
+          <div class="form-grid cover-letter-options">
+            <label>Idioma<select id="coverLetterLanguage"><option value="pt-BR">Português (Brasil)</option><option value="en">English</option></select></label>
+            <label>Empresa <span class="optional-label">opcional</span><input id="coverLetterCompany" type="text" maxlength="120" placeholder="Ex.: Acme Inc."></label>
+            <label class="span-2">Seu nome <span class="optional-label">opcional</span><input id="coverLetterName" type="text" maxlength="120" placeholder="Como você quer assinar a carta"></label>
+          </div>
+          <button class="primary-button full" id="generateCoverLetterBtn" type="button">Gerar cover letter</button>
+          <div id="coverLetterEditor" hidden>
+            <label class="cover-letter-editor-label">Texto editável<textarea id="coverLetterText" rows="18" spellcheck="true"></textarea></label>
+            <div class="cover-letter-actions">
+              <button class="secondary-button" id="copyCoverLetterBtn" type="button">Copiar texto</button>
+              <button class="secondary-button" id="downloadCoverLetterBtn" type="button">Baixar .txt</button>
+            </div>
+            <p class="cover-letter-status" id="coverLetterStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+          </div>
+        </section>
         <button class="secondary-button full" id="useAnalysisBtn" type="button">Registrar candidatura com este resultado</button>
       </section>
 
@@ -437,6 +458,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=16"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Exportação JSON e CSV.
 - Onboarding obrigatório por conta: após entrar, cada pessoa envia o próprio currículo antes de usar o rastreador.
 - Biblioteca privada de currículos em PDF por conta, com upload, download, substituição, exclusão e versão principal.
-- Perfil profissional consolidado a partir de todas as versões enviadas e analisador de aderência local que separa competências atômicas, normaliza variações e agrupa famílias equivalentes (como Jira, Linear e bug tracking) sem enviar o texto da vaga a terceiros.
+- Perfil profissional consolidado a partir de todas as versões enviadas, analisador de aderência local que separa competências atômicas, normaliza variações e agrupa famílias equivalentes (como Jira, Linear e bug tracking) sem enviar o texto da vaga a terceiros, e geração editável de cover letters em português ou inglês usando apenas as evidências do perfil.
 - Recuperação de senha por e-mail, incluindo criação da nova senha no celular.
 - Instalação como app quando servido por HTTPS.
 
@@ -46,6 +46,7 @@ As políticas RLS do `schema.sql` garantem que cada usuário só veja as própri
 - `resume-pdf.js`: extração local e validada do texto do PDF.
 - `user-profile.js`: transforma evidências do currículo em um perfil estruturado conservador.
 - `profile-data.js`: taxonomia de competências e motor local de aderência.
+- `cover-letter.js`: geração determinística e local de cover letters a partir do perfil e dos matches da vaga.
 - `account-isolation.js`: identifica cópias legadas exatas sem comparar vagas apenas “parecidas”.
 
 ## Publicação

@@ -1,4 +1,5 @@
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=15';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=16';
+import {buildCoverLetter} from './cover-letter.js?v=16';
 import {
   authErrorInfo,
   isExpiredAuthSession,
@@ -7,15 +8,15 @@ import {
   validateAuthCredentials,
   validateEmailAddress,
   validatePassword
-} from './auth-utils.js?v=15';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=15';
-import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=15';
-import {createUserStorage} from './user-storage.js?v=15';
-import {createResumeService} from './resume-service.js?v=15';
-import {createResumeLibrary} from './resume-library.js?v=15';
-import {createProfileService} from './profile-service.js?v=15';
-import {resumeLanguageLabel} from './resume-utils.js?v=15';
-import {extractPdfText} from './resume-pdf.js?v=15';
+} from './auth-utils.js?v=16';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, trackedRecords} from './job-metrics.js?v=16';
+import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=16';
+import {createUserStorage} from './user-storage.js?v=16';
+import {createResumeService} from './resume-service.js?v=16';
+import {createResumeLibrary} from './resume-library.js?v=16';
+import {createProfileService} from './profile-service.js?v=16';
+import {resumeLanguageLabel} from './resume-utils.js?v=16';
+import {extractPdfText} from './resume-pdf.js?v=16';
 import {
   buildUserProfileFromResumeText,
   masterProfileHasResume,
@@ -23,8 +24,8 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=15';
-import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=15';
+} from './user-profile.js?v=16';
+import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=16';
 
 const LEGACY_RESUME_OPTIONS = ['Não enviado'];
 
@@ -717,6 +718,61 @@ function analysisBreakdown(items) {
   }).join('');
 }
 
+function coverLetterFilename(title, language) {
+  const slug = String(title || 'job')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 70) || 'job';
+  return `cover-letter-${slug}-${language === 'en' ? 'en' : 'pt-br'}.txt`;
+}
+
+function generateCoverLetter() {
+  if (!lastAnalysis || !activeProfile()) return;
+  const language = $('#coverLetterLanguage').value;
+  const result = buildCoverLetter({
+    profile: activeProfile(),
+    analysis: lastAnalysis,
+    jobTitle: lastAnalysis.title,
+    company: $('#coverLetterCompany').value,
+    candidateName: $('#coverLetterName').value,
+    language,
+  });
+  $('#coverLetterText').value = result.body;
+  $('#coverLetterEditor').hidden = false;
+  $('#coverLetterStatus').textContent = `${result.subject} · revise antes de enviar.`;
+  $('#coverLetterText').focus();
+}
+
+async function copyCoverLetter() {
+  const text = $('#coverLetterText').value.trim();
+  if (!text) return;
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+    else throw new Error('clipboard_unavailable');
+  } catch {
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.opacity = '0';
+    document.body.append(helper);
+    helper.select();
+    document.execCommand('copy');
+    helper.remove();
+  }
+  $('#coverLetterStatus').textContent = 'Cover letter copiada para a área de transferência.';
+}
+
+function downloadCoverLetter() {
+  const text = $('#coverLetterText').value.trim();
+  if (!text) return;
+  download(coverLetterFilename(lastAnalysis?.title, $('#coverLetterLanguage').value), `${text}\n`, 'text/plain;charset=utf-8');
+  $('#coverLetterStatus').textContent = 'Cover letter baixada em formato .txt.';
+}
+
 function runFitAnalysis(event) {
   event.preventDefault();
   const profile = activeProfile();
@@ -747,6 +803,11 @@ function runFitAnalysis(event) {
   $('#analysisMatches').innerHTML = analysisItems(result.matches, 'Nenhuma evidência forte foi detectada.');
   $('#analysisPartials').innerHTML = analysisItems(result.partials, 'Nenhuma experiência parcial ou recente detectada.');
   $('#analysisGaps').innerHTML = analysisItems(result.gaps, 'Nenhuma lacuna explícita foi detectada no texto.');
+  if (!$('#coverLetterName').value) $('#coverLetterName').value = profile.name || session?.user?.user_metadata?.full_name || '';
+  $('#coverLetterPanel').hidden = false;
+  $('#coverLetterEditor').hidden = true;
+  $('#coverLetterText').value = '';
+  $('#coverLetterStatus').textContent = '';
   $('#analysisResult').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
 }
 
@@ -1516,6 +1577,9 @@ function setupEvents() {
   $('#profileSignInBtn').addEventListener('click', () => { profileDialog.close(); if (!accountDialog.open) accountDialog.showModal(); });
   $('#fitAnalysisForm').addEventListener('submit', runFitAnalysis);
   $('#useAnalysisBtn').addEventListener('click', useAnalysisInNewJob);
+  $('#generateCoverLetterBtn').addEventListener('click', generateCoverLetter);
+  $('#copyCoverLetterBtn').addEventListener('click', () => void copyCoverLetter());
+  $('#downloadCoverLetterBtn').addEventListener('click', downloadCoverLetter);
   for (const id of ['analysisJobTitle', 'analysisJobDescription']) $(`#${id}`).addEventListener('input', () => {
     analysisDraft = {title: $('#analysisJobTitle').value, description: $('#analysisJobDescription').value};
     userStorage.saveAnalysisDraft(analysisDraft);
