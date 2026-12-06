@@ -75,12 +75,27 @@ export function createUserStorage({storage, normalizeRecord = value => value, in
     return Array.isArray(value) ? value.map(normalizeRecord).filter(Boolean) : [];
   }
 
+  function deletionPrefix(userId = activeUserId) {
+    return `minhasVagas.pendingDelete.v1.${scopeFor(userId)}.`;
+  }
+
+  function deletedIdForKey(key, userId = activeUserId) {
+    const prefix = deletionPrefix(userId);
+    return key?.startsWith(prefix) ? key.slice(prefix.length) : '';
+  }
+
   function readSnapshot(userId = activeUserId) {
     const keys = userStorageKeys(userId);
     const savedOutbox = parseJson(storage, keys.outbox, []);
+    const outbox = Array.isArray(savedOutbox) ? savedOutbox : [];
+    const pending = new Set(outbox.filter(item => item.op === 'delete').map(item => item.id));
+    for (let index = 0; index < storage.length; index++) {
+      const id = deletedIdForKey(storage.key(index), userId);
+      if (id) pending.add(id);
+    }
     return {
-      records: normalizeRecords(parseJson(storage, keys.records, [])),
-      outbox: Array.isArray(savedOutbox) ? savedOutbox : [],
+      records: normalizeRecords(parseJson(storage, keys.records, [])).filter(record => !pending.has(record.id)),
+      outbox: [...outbox.filter(item => !pending.has(item.id)), ...Array.from(pending, id => ({op: 'delete', id}))],
       analysisDraft: parseJson(storage, keys.analysisDraft, {}) || {},
       profile: parseJson(storage, keys.profile, null) || null
     };
@@ -132,9 +147,18 @@ export function createUserStorage({storage, normalizeRecord = value => value, in
           : legacy.analysisDraft,
       profile: target.profile || anonymous.profile || null
     };
+    // Unqueued local jobs from the initial migration are new writes, unlike a
+    // normal account cache that may still contain jobs deleted on another device.
+    const existingIds = new Set([...target.records, ...claimed.outbox].map(item => item.id));
+    for (const record of claimed.records) {
+      if (!existingIds.has(record.id)) claimed.outbox.push({op: 'upsert', id: record.id, record});
+    }
     if (!writeSnapshot(account.id, claimed)) return;
     writeJson(storage, LEGACY_RECORD_IDS_KEY, claimed.records.map(record => record?.id).filter(Boolean));
     try { storage.setItem(LEGACY_OWNER_USER_ID_KEY, account.id); } catch { /* O namespace por usuário continua isolado. */ }
+    for (const mutation of anonymous.outbox) {
+      if (mutation.op === 'delete') storage.removeItem(deletionPrefix(null) + mutation.id);
+    }
     writeSnapshot(null, {records: [], outbox: [], analysisDraft: {}, profile: null});
     try {
       for (const key of [...LEGACY_RECORDS_KEYS, LEGACY_OUTBOX_KEY, LEGACY_ANALYSIS_DRAFT_KEY]) storage.removeItem(key);
@@ -144,6 +168,13 @@ export function createUserStorage({storage, normalizeRecord = value => value, in
   }
 
   return {
+    deletedIdForKey,
+    rememberDeletion(id) {
+      return writeJson(storage, deletionPrefix() + id, true);
+    },
+    forgetDeletion(id, userId = activeUserId) {
+      storage.removeItem(deletionPrefix(userId) + id);
+    },
     get activeUserId() { return activeUserId; },
     snapshot() { return readSnapshot(); },
     saveRecords(records) {

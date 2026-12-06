@@ -1,11 +1,12 @@
-const CACHE_NAME = 'minhas-vagas-v24';
+const CACHE_NAME = 'minhas-vagas-v25';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css?v=20',
-  './app.js?v=24',
+  './app.js?v=25',
   './profile-data.js?v=23',
   './auth-utils.js?v=18',
+  './job-sync.js?v=25',
   './job-dates.js?v=23',
   './experience-years.js?v=23',
   './job-metrics.js?v=24',
@@ -16,7 +17,7 @@ const APP_SHELL = [
   './resume-service.js?v=18',
   './resume-library.js?v=18',
   './profile-service.js?v=18',
-  './user-storage.js?v=18',
+  './user-storage.js?v=25',
   './resume-pdf.js?v=18',
   './user-profile.js?v=23',
   './account-isolation.js?v=18',

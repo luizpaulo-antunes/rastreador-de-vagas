@@ -5,6 +5,8 @@ import {createUserStorage, userStorageKeys} from '../user-storage.js';
 
 class MemoryStorage {
   constructor(entries = {}) { this.values = new Map(Object.entries(entries)); }
+  get length() { return this.values.size; }
+  key(index) { return [...this.values.keys()][index] ?? null; }
   getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
   setItem(key, value) { this.values.set(key, String(value)); }
   removeItem(key) { this.values.delete(key); }
@@ -97,4 +99,21 @@ test('usa chaves previsíveis sem compartilhar o namespace', () => {
     profile: 'minhasVagas.profile.v1.anonymous'
   });
   assert.notEqual(userStorageKeys(userA).records, userStorageKeys(userB).records);
+});
+
+test('uma aba antiga não apaga a exclusão offline da fila de outra conta ou aba', () => {
+  const storage = new MemoryStorage();
+  const tab = createUserStorage({storage});
+  tab.switchUser(accountA);
+  tab.rememberDeletion('a');
+  const stale = createUserStorage({storage});
+  stale.switchUser(accountA);
+  stale.saveRecords([{id: 'a'}, {id: 'b'}]);
+  stale.saveOutbox([]);
+  assert.deepEqual(tab.snapshot().records, [{id: 'b'}]);
+  assert.deepEqual(tab.snapshot().outbox, [{id: 'a', op: 'delete'}]);
+  assert.deepEqual(tab.switchUser(accountB).outbox, []);
+  tab.switchUser(accountA);
+  tab.forgetDeletion('a');
+  assert.deepEqual(tab.snapshot().outbox, []);
 });

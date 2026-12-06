@@ -1,3 +1,4 @@
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=25';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=23';
 import {buildCoverLetter} from './cover-letter.js?v=18';
@@ -17,7 +18,7 @@ import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
   isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
 } from './job-results.js?v=24';
-import {createUserStorage} from './user-storage.js?v=18';
+import {createUserStorage} from './user-storage.js?v=25';
 import {createResumeService} from './resume-service.js?v=18';
 import {createResumeLibrary} from './resume-library.js?v=18';
 import {createProfileService} from './profile-service.js?v=18';
@@ -722,6 +723,7 @@ function saveRecord(record, message) {
 function deleteRecord(id) {
   const record = records.find(item => item.id === id);
   if (!record || !confirm(`Excluir ${record.company} — ${record.role}?`)) return;
+  userStorage.rememberDeletion(id);
   records = records.filter(item => item.id !== id);
   saveLocalRecords();
   queueMutation({op: 'delete', id});
@@ -1212,11 +1214,15 @@ async function importBackup(file) {
     for (const item of normalized) byId.set(item.id, mergeProcessHistory(item, byId.get(item.id)));
     records = [...byId.values()];
     saveLocalRecords();
-    outbox = records.map(record => ({op: 'upsert', id: record.id, record}));
+    const importedIds = new Set(normalized.map(record => record.id));
+    const mutations = new Map(outbox.map(mutation => [mutation.id, mutation]));
+    for (const id of importedIds) mutations.set(id, {op: 'upsert', id, record: byId.get(id), restore: true});
+    outbox = [...mutations.values()];
     saveOutbox();
+    for (const id of importedIds) userStorage.forgetDeletion(id);
     render();
     await flushOutbox();
-    showToast(`${new Set(normalized.map(item => item.id)).size} vagas importadas`);
+    showToast(`${importedIds.size} vagas importadas`);
   } catch {
     alert('Este arquivo não é um backup válido do rastreador.');
   } finally { $('#importFile').value = ''; }
@@ -1231,7 +1237,7 @@ function setSyncState(state, label) {
   pill.classList.remove('online', 'syncing', 'error');
   if (state) pill.classList.add(state);
   $('#syncPillText').textContent = label;
-  const detail = !navigator.onLine ? 'Offline · alterações protegidas neste aparelho' : session ? (state === 'syncing' ? 'Sincronizando alterações…' : 'Sincronizado com a nuvem') : 'Dados disponíveis neste aparelho';
+  const detail = !navigator.onLine ? 'Offline · alterações protegidas neste aparelho' : session ? (state === 'error' ? 'Alterações pendentes de sincronização' : state === 'syncing' ? 'Sincronizando alterações…' : 'Sincronizado com a nuvem') : 'Dados disponíveis neste aparelho';
   $('#syncLabel').textContent = detail;
 }
 
@@ -1735,13 +1741,8 @@ async function syncFromCloud() {
     const initialFlushSucceeded = await flushOutbox(true);
     if (!isCurrentDataScope(userId, scopeVersion)) return false;
     if (!initialFlushSucceeded && outbox.length) throw new Error('Pending local changes');
-    const {data, error} = await client
-      .from('job_applications')
-      .select('id,user_id,payload,updated_at')
-      .eq('user_id', userId);
-    if (error) throw error;
+    let cloudRows = await readCloudJobs(client, userId, () => isCurrentDataScope(userId, scopeVersion));
     if (!isCurrentDataScope(userId, scopeVersion)) return false;
-    let cloudRows = data || [];
     if (!legacyOwner) {
       const contaminated = findLegacyContamination({
         legacyRecords,
@@ -1772,31 +1773,12 @@ async function syncFromCloud() {
         showToast(`${contaminatedIds.size} ${contaminatedIds.size === 1 ? 'registro de outra conta foi removido' : 'registros de outra conta foram removidos'}.`);
       }
     }
-    const merged = new Map(records.map(record => [record.id, record]));
-    const repaired = [];
-    for (const row of cloudRows) {
-      const cloudRecord = {...row.payload, id: row.id, updatedAt: row.updated_at};
-      const local = merged.get(row.id);
-      const preferred = !local || new Date(cloudRecord.updatedAt) > new Date(local.updatedAt || 0) ? cloudRecord : local;
-      const combined = mergeProcessHistory(preferred, preferred === cloudRecord ? local : cloudRecord);
-      merged.set(row.id, combined);
-      if (mergeProcessHistory(cloudRecord, combined) !== cloudRecord && !outbox.some(item => item.id === row.id)) {
-        repaired.push(combined);
-      }
-    }
-    records = [...merged.values()];
+    const merged = reconcileCloudJobs(records, cloudRows, outbox);
+    records = merged.records;
     saveLocalRecords();
-    const cloudIds = new Set(cloudRows.map(row => row.id));
-    const missing = [...records.filter(record => !cloudIds.has(record.id)), ...repaired];
-    if (missing.length) {
-      for (const record of missing) {
-        outbox = outbox.filter(item => item.id !== record.id);
-        outbox.push({op: 'upsert', id: record.id, record});
-      }
-      saveOutbox();
-      const missingFlushSucceeded = await flushOutbox(true);
-      if (!missingFlushSucceeded && outbox.length) throw new Error('Pending local changes');
-    }
+    for (const record of merged.repairs) outbox.push({op: 'upsert', id: record.id, record});
+    if (merged.repairs.length) saveOutbox();
+    if (outbox.length && !(await flushOutbox(true))) throw new Error('Pending local changes');
     if (!isCurrentDataScope(userId, scopeVersion)) return false;
     render();
     const profileSynced = await syncProfileNow({userId});
@@ -1814,27 +1796,6 @@ async function syncFromCloud() {
   }
 }
 
-async function saveCloudJob(client, record, userId, scopeVersion) {
-  const jobs = client.from('job_applications');
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const {data: current, error: readError} = await jobs.select('payload,updated_at')
-      .eq('user_id', userId).eq('id', record.id).maybeSingle();
-    if (readError || !isCurrentDataScope(userId, scopeVersion)) return {error: readError || new Error('Account changed')};
-    const payload = mergeProcessHistory(record, current?.payload);
-    const updateTime = Math.max(Date.now(), current ? Date.parse(current.updated_at) + 1 : 0);
-    const row = {id: record.id, user_id: userId, payload, updated_at: new Date(updateTime).toISOString()};
-    if (!current) {
-      const {error} = await jobs.insert(row);
-      if (!error || error.code !== '23505') return {payload, error};
-    } else {
-      const {data, error} = await jobs.update(row).eq('user_id', userId).eq('id', record.id)
-        .eq('updated_at', current.updated_at).select('id');
-      if (error || data?.length) return {payload, error};
-    }
-  }
-  return {error: new Error('Concurrent application changes')};
-}
-
 async function flushOutbox(force = false) {
   if (!supabase || !session || !navigator.onLine || (!force && syncInFlight)) return false;
   if (!outbox.length) return true;
@@ -1849,14 +1810,20 @@ async function flushOutbox(force = false) {
     if (!force) setSyncState('syncing', 'Sincronizando');
     for (const mutation of pending) {
       if (!isCurrentDataScope(userId, scopeVersion)) return false;
+      if (!outbox.includes(mutation)) continue;
       let error;
       if (mutation.op === 'delete') {
-        ({error} = await client.from('job_applications').delete().eq('id', mutation.id).eq('user_id', userId));
+        ({error} = await deleteCloudJob(client, userId, mutation.id));
       } else {
         const record = mutation.record;
-        const result = await saveCloudJob(client, record, userId, scopeVersion);
+        const result = await saveCloudJob(client, mutation, userId, () => isCurrentDataScope(userId, scopeVersion));
+        if (!isCurrentDataScope(userId, scopeVersion)) return false;
         error = result.error;
-        if (!error && result.payload !== record && isCurrentDataScope(userId, scopeVersion)) {
+        if (result.deleted && outbox.includes(mutation)) {
+          records = records.filter(item => item.id !== record.id);
+          saveLocalRecords();
+          render();
+        } else if (!error && result.payload && result.payload !== record) {
           const index = records.findIndex(item => item.id === record.id);
           if (index >= 0) {
             records[index] = mergeProcessHistory(records[index], result.payload);
@@ -1872,6 +1839,7 @@ async function flushOutbox(force = false) {
       }
       outbox = outbox.filter(item => item !== mutation);
       saveOutbox();
+      if (mutation.op === 'delete') userStorage.forgetDeletion(mutation.id, userId);
     }
     if (isCurrentDataScope(userId, scopeVersion)) setSyncState('online', 'Sincronizado');
     return true;
@@ -2084,6 +2052,15 @@ function setupEvents() {
     $('#filterPanel').hidden = true;
     $('#filterBtn').setAttribute('aria-expanded', 'false');
     $('#filterBtn').focus();
+  });
+  window.addEventListener('storage', event => {
+    const id = userStorage.deletedIdForKey(event.key);
+    if (!id || !event.newValue) return;
+    records = records.filter(record => record.id !== id);
+    if (jobDialog.open && $('#id').value === id) jobDialog.close();
+    if (emailDialog.open && emailJobId === id) emailDialog.close();
+    queueMutation({op: 'delete', id});
+    render();
   });
   window.addEventListener('offline', () => {
     $('#offlineBanner').hidden = false;
