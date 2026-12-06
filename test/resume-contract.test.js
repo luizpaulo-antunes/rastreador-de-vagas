@@ -165,14 +165,14 @@ test('cada conta usa somente o perfil criado do próprio currículo', () => {
 });
 
 test('app shell offline inclui os recursos versionados usados pelo app e pelo balanço', () => {
-  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v20["'];/);
+  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v21["'];/);
 
   for (const asset of [
     './styles.css?v=20',
-    './app.js?v=20',
+    './app.js?v=21',
     './profile-data.js?v=18',
     './auth-utils.js?v=18',
-    './job-metrics.js?v=20',
+    './job-metrics.js?v=21',
     './job-email.js?v=20',
     './job-pipeline.js?v=19',
     './job-results.js?v=19',
@@ -192,7 +192,7 @@ test('app shell offline inclui os recursos versionados usados pelo app e pelo ba
   for (const modulePath of [
     './profile-data.js?v=18',
     './auth-utils.js?v=18',
-    './job-metrics.js?v=20',
+    './job-metrics.js?v=21',
     './job-email.js?v=20',
     './job-pipeline.js?v=19',
     './job-results.js?v=19',
@@ -209,7 +209,7 @@ test('app shell offline inclui os recursos versionados usados pelo app e pelo ba
   }
 
   assert.ok(indexHtml.includes('styles.css?v=20'));
-  assert.ok(indexHtml.includes('app.js?v=20'));
+  assert.ok(indexHtml.includes('app.js?v=21'));
   assert.doesNotMatch(`${indexHtml}\n${appSource}\n${serviceWorkerSource}`, /\?v=[0-9]\b/);
 });
 

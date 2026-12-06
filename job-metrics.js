@@ -57,3 +57,28 @@ export function savedJobFormDefaults() {
     nextAction: 'Preparar e enviar candidatura'
   };
 }
+
+export function applicationFormRecord(record, previous, {today, followupDate}) {
+  const preparing = ['Vaga salva', 'Avaliando', 'Para aplicar', 'Descartada'].includes(record.status);
+  if (preparing) {
+    const saved = {
+      ...record,
+      ...savedJobFormDefaults(),
+      responseDate: '',
+      status: record.status,
+      nextAction: record.nextAction
+    };
+    delete saved.processBaseline;
+    if (!saved.nextAction || saved.nextAction === 'Acompanhar retorno e fazer follow-up') {
+      saved.nextAction = saved.status === 'Descartada' ? '' : 'Preparar e enviar candidatura';
+    }
+    return saved;
+  }
+  const applied = {...ensureApplicationDate(record, today)};
+  if (applied.dateApplied && (!applied.response || applied.response === 'Não se aplica')) applied.response = 'Aguardando';
+  if (applied.dateApplied && !applied.lastInteraction) applied.lastInteraction = applied.dateApplied;
+  if (applied.dateApplied && applied.response === 'Aguardando' && !applied.followupDate && !isApplication(previous)) {
+    applied.followupDate = followupDate;
+  }
+  return applied;
+}

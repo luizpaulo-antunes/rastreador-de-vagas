@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import {
   applicationFormDefaults,
+  applicationFormRecord,
   applicationRecords,
   ensureApplicationDate,
   hasApplicationStatus,
@@ -43,6 +44,46 @@ test('vaga salva entra no total rastreado, mas não distorce a taxa de candidatu
   const saved = {id: 'saved', status: 'Vaga salva', dateApplied: ''};
   assert.deepEqual(trackedRecords([saved]), [saved]);
   assert.deepEqual(applicationRecords([saved]), []);
+});
+
+test('corrigir uma candidatura antiga para Para aplicar remove os dados que a classificavam como enviada', () => {
+  const previous = {
+    id: 'legacy', company: 'Empresa', role: 'QA', status: 'Aplicada', dateApplied: '2026-12-01',
+    response: 'Aguardando', responseDate: '2026-12-02', lastInteraction: '2026-12-01', followupDate: '2026-12-08',
+    nextAction: 'Acompanhar retorno e fazer follow-up', contactEmail: 'jobs@example.com',
+    jobDescription: 'Descrição completa com requisitos e contato.',
+    processBaseline: {status: 'Aplicada', response: 'Aguardando'},
+    applicationEmail: {subject: 'Vaga QA', body: 'Meu texto editado'}
+  };
+  const snapshot = JSON.stringify(previous);
+  for (const status of ['Vaga salva', 'Avaliando', 'Para aplicar', 'Descartada']) {
+    const record = applicationFormRecord({...previous, status}, previous, {today: '2026-12-06', followupDate: '2026-12-13'});
+    const reloaded = JSON.parse(JSON.stringify(record));
+    assert.equal(reloaded.status, status);
+    assert.equal(isApplication(reloaded), false);
+    assert.equal(reloaded.dateApplied, '');
+    assert.equal(reloaded.response, 'Não se aplica');
+    assert.equal(reloaded.responseDate, '');
+    assert.equal(reloaded.lastInteraction, '');
+    assert.equal(reloaded.followupDate, '');
+    assert.equal(reloaded.processBaseline, undefined);
+    assert.equal(reloaded.jobDescription, previous.jobDescription);
+    assert.deepEqual(reloaded.applicationEmail, previous.applicationEmail);
+    assert.equal(reloaded.contactEmail, previous.contactEmail);
+  }
+  assert.equal(JSON.stringify(previous), snapshot);
+});
+
+test('data antiga não sobrepõe o status escolhido e dados de envios existentes são preservados', () => {
+  const date = {today: '2026-12-06', followupDate: '2026-12-13'};
+  const saved = applicationFormRecord({status: 'Para aplicar', dateApplied: '2026-12-01'}, null, date);
+  assert.equal(isApplication(saved), false);
+  const sent = applicationFormRecord({...saved, status: 'Aplicada'}, saved, date);
+  assert.equal(sent.dateApplied, date.today);
+  assert.equal(sent.followupDate, date.followupDate);
+  const edited = applicationFormRecord({...sent, jobDescription: 'Requisitos atualizados', followupDate: ''}, sent, date);
+  assert.equal(edited.followupDate, '');
+  assert.equal(edited.status, 'Aplicada');
 });
 
 test('conta status de candidatura mesmo quando um registro antigo não tem data', () => {

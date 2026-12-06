@@ -9,7 +9,7 @@ import {
   validateEmailAddress,
   validatePassword
 } from './auth-utils.js?v=18';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, isApplication, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=20';
+import {applicationFormDefaults, applicationFormRecord, applicationRecords, isApplication, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=21';
 import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=20';
 import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=19';
 import {
@@ -461,7 +461,7 @@ function render() {
 function renderJobProcess(record) {
   const applied = isApplication(record);
   $('#processSummary').hidden = !applied;
-  $('#jobStatusRow').hidden = applied;
+  $('#jobStatusRow').hidden = processEvents(record).length > 0;
   $('#jobHistory').hidden = !applied;
   if (!applied) return;
   const status = record.status || 'Aplicada';
@@ -535,7 +535,7 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
   const defaults = {
     id: '', company: '', role: '', jobLink: '', dateFound: localToday(), priority: 'Média', source: 'LinkedIn', sourceDetail: '', contact: '', contactEmail: '',
     dateApplied: '', status: 'Vaga salva', response: 'Não se aplica', responseDate: '', lastInteraction: '', followupDate: '', fit: '', resumeUsed: 'Não enviado',
-    nextAction: '', arrangement: '', contract: 'Não informado', salary: '', currency: 'Não informado', notes: ''
+    nextAction: '', arrangement: '', contract: 'Não informado', salary: '', currency: 'Não informado', notes: '', jobDescription: ''
   };
   const data = {...defaults, ...(record || {})};
   const statusOptions = isApplication(record) ? OPTIONS.status : ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Descartada'];
@@ -562,34 +562,28 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
 }
 
 function updateApplicationDateField() {
-  const previous = records.find(item => item.id === $('#id').value);
   const preparing = ['Vaga salva', 'Avaliando', 'Para aplicar', 'Descartada'].includes($('#status').value);
-  $('#dateApplied').disabled = preparing && !isApplication(previous);
+  $('#dateApplied').disabled = preparing;
   if ($('#dateApplied').disabled) $('#dateApplied').value = '';
 }
 
 function recordFromForm() {
   const fields = Object.fromEntries(new FormData(jobForm).entries());
   const previous = records.find(item => item.id === fields.id);
-  let record = {...previous, ...fields};
+  const record = {...previous, ...fields};
   record.id = record.id || uid();
-  if (isApplication(previous)) {
+  if (processEvents(previous).length) {
     record.status = previous.status;
     record.response = previous.response;
     record.responseDate = previous.responseDate;
     record.dateApplied ||= previous.dateApplied;
-  } else if (record.dateApplied && !isProcessClosed(record.status)) {
-    record.status = 'Aplicada';
   }
   record.fit = record.fit === '' ? '' : String(Math.max(0, Math.min(100, Number(record.fit))));
   record.updatedAt = new Date().toISOString();
-  if (!isApplication(previous)) record = ensureApplicationDate(record, localToday());
-  if (record.dateApplied && (!record.response || record.response === 'Não se aplica')) record.response = 'Aguardando';
-  if (record.dateApplied && !record.lastInteraction) record.lastInteraction = record.dateApplied;
-  if (record.dateApplied && record.response === 'Aguardando' && !record.followupDate && !isTerminal(record) && !isApplication(previous)) {
-    record.followupDate = addDays(record.dateApplied, 7);
-  }
-  return record;
+  return applicationFormRecord(record, previous, {
+    today: localToday(),
+    followupDate: isTerminal(record) ? '' : addDays(record.dateApplied || localToday(), 7)
+  });
 }
 
 function submitJob(event) {
@@ -1134,8 +1128,7 @@ function exportCoverLetterPdf() {
   $('#coverLetterStatus').textContent = 'Documento aberto para impressão. Escolha “Salvar como PDF”.';
 }
 
-function runFitAnalysis(event) {
-  event.preventDefault();
+function readJobAnalysis() {
   const profile = activeProfile();
   if (!session || !profile) {
     renderProfileAccess();
@@ -1147,6 +1140,13 @@ function runFitAnalysis(event) {
   lastAnalysis = {...result, title, description};
   analysisDraft = {title, description};
   userStorage.saveAnalysisDraft(analysisDraft);
+  return lastAnalysis;
+}
+
+function runFitAnalysis(event) {
+  event.preventDefault();
+  const result = readJobAnalysis();
+  if (!result) return;
 
   $('#analysisResult').hidden = false;
   $('#analysisScore').style.setProperty('--score', `${result.score}%`);
@@ -1164,7 +1164,7 @@ function runFitAnalysis(event) {
   $('#analysisMatches').innerHTML = analysisItems(result.matches, 'Nenhuma evidência forte foi detectada.');
   $('#analysisPartials').innerHTML = analysisItems(result.partials, 'Nenhuma experiência parcial ou recente detectada.');
   $('#analysisGaps').innerHTML = analysisItems(result.gaps, 'Nenhuma lacuna explícita foi detectada no texto.');
-  if (!$('#coverLetterName').value) $('#coverLetterName').value = profile.name || session?.user?.user_metadata?.full_name || '';
+  if (!$('#coverLetterName').value) $('#coverLetterName').value = activeProfile().name || session?.user?.user_metadata?.full_name || '';
   $('#coverLetterPanel').hidden = false;
   $('#coverLetterEditor').hidden = true;
   $('#coverLetterText').value = '';
@@ -1173,7 +1173,7 @@ function runFitAnalysis(event) {
 }
 
 function useAnalysisInNewJob() {
-  if (!lastAnalysis) return;
+  if (!readJobAnalysis()) return;
   profileDialog.close();
   openJobForm({
     ...savedJobFormDefaults(),
