@@ -11,11 +11,11 @@ import {
 } from './auth-utils.js?v=18';
 import {applicationFormDefaults, applicationFormRecord, applicationRecords, isApplication, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=21';
 import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=20';
-import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=19';
+import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=22';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
-  isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, summarizeSearch
-} from './job-results.js?v=19';
+  isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
+} from './job-results.js?v=22';
 import {createUserStorage} from './user-storage.js?v=18';
 import {createResumeService} from './resume-service.js?v=18';
 import {createResumeLibrary} from './resume-library.js?v=18';
@@ -32,14 +32,12 @@ import {
 } from './user-profile.js?v=18';
 import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
-const LEGACY_RESUME_OPTIONS = ['Não enviado'];
-
 const OPTIONS = {
   status: ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Confirmação recebida', ...PROCESS_STAGES, 'Contratada', 'Rejeitada', 'Sem resposta', 'Retirada', 'Vaga cancelada ou suspensa', 'Oferta recusada', 'Descartada'],
   source: ['LinkedIn', 'Site da empresa', 'Indicação', 'Recruiter/Headhunter', 'Indeed', 'Glassdoor', 'Gupy', 'Vagas.com', 'Comunidade/Grupo', 'Outro'],
   response: ['Não se aplica', 'Aguardando', 'Resposta positiva', 'Resposta negativa', 'Sem resposta'],
   priority: ['Alta', 'Média', 'Baixa'],
-  resumeUsed: [...LEGACY_RESUME_OPTIONS],
+  resumeUsed: [UNSPECIFIED_RESUME],
   contract: ['Não informado', 'CLT', 'PJ', 'Contractor', 'Freelance', 'Temporário'],
   currency: ['Não informado', 'USD', 'BRL', 'EUR', 'GBP', 'CAD']
 };
@@ -185,7 +183,7 @@ function setupSelects() {
 }
 
 function updateResumeOptions(resumes = []) {
-  const historical = records.map(record => record.resumeUsed).filter(Boolean);
+  const historical = records.map(record => resumeVersionLabel(record.resumeUsed));
   const personal = resumes
     .filter(resume => resume?.title)
     .map(resume => {
@@ -193,7 +191,7 @@ function updateResumeOptions(resumes = []) {
       const target = String(resume.target_role || '').trim();
       return `${resume.title} — ${language}${target ? ` · ${target}` : ''} · v${resume.version || 1}`;
     });
-  OPTIONS.resumeUsed = [...new Set([...LEGACY_RESUME_OPTIONS, ...personal, ...historical])];
+  OPTIONS.resumeUsed = [...new Set([UNSPECIFIED_RESUME, ...personal, ...historical])];
   populateSelect('resumeUsed', OPTIONS.resumeUsed);
 }
 
@@ -395,7 +393,7 @@ function renderSearchReport() {
   $('#reportMetrics').innerHTML = [
     ['Candidaturas enviadas', report.applications, ''],
     ['Empresas únicas', report.companies, 'Pelo nome cadastrado'],
-    ['Envios com currículo', report.sentResumes, 'Com a versão registrada'],
+    ['Currículos enviados', report.sentResumes, `${report.withResumeVersion} com versão registrada`],
     ['Taxa de retorno', `${percent(report.replies, report.applications)}%`, `${report.replies} de ${report.applications} candidaturas`]
   ].map(([label, value, detail], index) => `<article class="metric ${index ? '' : 'metric-primary'}"><span>${label}</span><strong>${value}</strong>${detail ? `<small>${detail}</small>` : ''}</article>`).join('');
   $('#reportFunnel').innerHTML = funnelEntries(report).map(([label, count]) => {
@@ -421,7 +419,7 @@ function downloadSearchReport() {
     ['Balanço da busca', 'Candidaturas enviadas no período'],
     ['De', range.from || 'Sem limite'], ['Até', range.to || 'Sem limite'],
     ['Calculado em', range.today], ['Empresas únicas', report.companies],
-    ['Envios com currículo registrado', report.sentResumes],
+    ['Currículos enviados', report.sentResumes], ['Envios com versão registrada', report.withResumeVersion],
     ['Candidaturas com retorno', report.replies], ['Taxa de retorno (%)', percent(report.replies, report.applications)],
     ['Candidaturas sem data', report.undated], [],
     ['Marco', 'Vagas', '% dos envios'],
@@ -534,10 +532,11 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
   closeEventEditor();
   const defaults = {
     id: '', company: '', role: '', jobLink: '', dateFound: localToday(), priority: 'Média', source: 'LinkedIn', sourceDetail: '', contact: '', contactEmail: '',
-    dateApplied: '', status: 'Vaga salva', response: 'Não se aplica', responseDate: '', lastInteraction: '', followupDate: '', fit: '', resumeUsed: 'Não enviado',
+    dateApplied: '', status: 'Vaga salva', response: 'Não se aplica', responseDate: '', lastInteraction: '', followupDate: '', fit: '', resumeUsed: UNSPECIFIED_RESUME,
     nextAction: '', arrangement: '', contract: 'Não informado', salary: '', currency: 'Não informado', notes: '', jobDescription: ''
   };
   const data = {...defaults, ...(record || {})};
+  data.resumeUsed = resumeVersionLabel(data.resumeUsed);
   const statusOptions = isApplication(record) ? OPTIONS.status : ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Descartada'];
   populateSelect('status', statusOptions);
   ensureSelectValue($('#status'), data.status);
@@ -1206,7 +1205,7 @@ function exportBackup() {
 function exportCsv() {
   const columns = [['company','Empresa'],['role','Vaga'],['jobLink','Link'],['source','Origem'],['sourceDetail','Detalhe da origem'],['contact','Contato'],['contactEmail','E-mail'],['dateFound','Data encontrada'],['dateApplied','Data candidatura'],['status','Status'],['response','Resposta'],['responseDate','Data resposta'],['lastInteraction','Última interação'],['followupDate','Próximo follow-up'],['priority','Prioridade'],['fit','Aderência (%)'],['arrangement','Modalidade/Fuso'],['contract','Contrato'],['salary','Salário'],['currency','Moeda'],['resumeUsed','Currículo'],['nextAction','Próxima ação'],['notes','Observações']];
   const cell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  const lines = [columns.map(([, label]) => cell(label)).join(';'), ...records.map(record => columns.map(([key]) => cell(record[key])).join(';'))];
+  const lines = [columns.map(([, label]) => cell(label)).join(';'), ...records.map(record => columns.map(([key]) => cell(key === 'resumeUsed' ? resumeVersionLabel(record[key]) : record[key])).join(';'))];
   download(`candidaturas-${localToday()}.csv`, `\ufeff${lines.join('\r\n')}`, 'text/csv;charset=utf-8');
 }
 

@@ -76,7 +76,8 @@ test('relatório agrupa empresas, exclui vagas salvas e recorta pela data do env
   const total = summarizeSearch(records, {today});
   assert.equal(total.applications, 3);
   assert.equal(total.companies, 2);
-  assert.equal(total.sentResumes, 2);
+  assert.equal(total.sentResumes, 3);
+  assert.equal(total.withResumeVersion, 2);
   assert.equal(total.counts.interviews, 0);
   assert.deepEqual(total.rejections, [{stage: 'Etapa não informada', reason: 'Motivo não informado', count: 1}]);
   const period = summarizeSearch(records, {today, from: '2026-12-01', to: '2026-12-07'});
@@ -109,4 +110,18 @@ test('datas inválidas e etapas incompatíveis são rejeitadas sem mudar a vaga'
   assert.equal(recordProcessEvent(initial, {type: 'advance', date: '2026-02-30'}, options).field, 'eventDate');
   assert.equal(recordProcessEvent(initial, {type: 'interview', date: '2026-12-06', stage: 'Desafio técnico'}, options).field, 'eventStage');
   assert.equal(initial.processHistory, undefined);
+});
+
+test('cada aplicação no período conta um currículo, mesmo sem versão escolhida no cadastro antigo', () => {
+  const range = {today, from: '2026-12-01', to: '2026-12-06'};
+  const records = [
+    {...initial, resumeUsed: 'Não enviado'}, {...initial, resumeUsed: ''}, initial,
+    {...initial, dateApplied: '2026-11-30'}, {status: 'Para aplicar', resumeUsed: 'QA · v2'}
+  ];
+  const report = summarizeSearch(records, range);
+  assert.equal(report.sentResumes, 3);
+  assert.equal(report.withResumeVersion, 1);
+  assert.equal(report.resumes.find(group => group.label === 'Versão não informada').applications, 2);
+  records[0] = {...records[0], status: 'Para aplicar', dateApplied: ''};
+  assert.equal(summarizeSearch(records, range).sentResumes, 2);
 });

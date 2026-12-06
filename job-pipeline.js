@@ -1,4 +1,4 @@
-import {isProcessClosed} from './job-results.js?v=19';
+import {isProcessClosed} from './job-results.js?v=22';
 
 const DAY_IN_MS = 86_400_000;
 

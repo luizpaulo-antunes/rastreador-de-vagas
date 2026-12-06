@@ -1,4 +1,4 @@
-import {isApplication} from './job-metrics.js?v=19';
+import {isApplication} from './job-metrics.js?v=21';
 
 export const INTERVIEW_STAGES = ['Entrevista RH', 'Entrevista técnica', 'Entrevista final'];
 export const PROCESS_STAGES = ['Triagem', ...INTERVIEW_STAGES.slice(0, 2), 'Desafio técnico', 'Entrevista final', 'Oferta recebida'];
@@ -198,6 +198,13 @@ function accumulateGroup(groups, label, facts) {
   groups.set(label, group);
 }
 
+export const UNSPECIFIED_RESUME = 'Versão não informada';
+
+export function resumeVersionLabel(value) {
+  const version = String(value || '').trim();
+  return !version || version === 'Não enviado' ? UNSPECIFIED_RESUME : version;
+}
+
 export function summarizeSearch(records, {today, from = '', to = ''}) {
   const companies = new Set();
   const sources = new Map();
@@ -207,7 +214,7 @@ export function summarizeSearch(records, {today, from = '', to = ''}) {
   const stageCounts = Object.fromEntries(PROCESS_STAGES.map(stage => [stage, 0]));
   let applications = 0;
   let replies = 0;
-  let sentResumes = 0;
+  let withResumeVersion = 0;
   let undated = 0;
   for (const record of records) {
     if (!isApplication(record)) continue;
@@ -230,14 +237,13 @@ export function summarizeSearch(records, {today, from = '', to = ''}) {
       rejectionGroups.set(key, group);
     }
     accumulateGroup(sources, String(record.source || '').trim() || 'Origem não informada', facts);
-    const resume = String(record.resumeUsed || '').trim();
-    const hasResume = resume && resume !== 'Não enviado';
-    if (hasResume) sentResumes++;
-    accumulateGroup(resumes, hasResume ? resume : 'Sem currículo registrado', facts);
+    const version = resumeVersionLabel(record.resumeUsed);
+    if (version !== UNSPECIFIED_RESUME) withResumeVersion++;
+    accumulateGroup(resumes, version, facts);
   }
   const ranked = groups => [...groups.values()].sort((a, b) => b.applications - a.applications || a.label.localeCompare(b.label, 'pt-BR'));
   return {
-    applications, companies: companies.size, sentResumes, undated, replies, counts, stageCounts,
+    applications, companies: companies.size, sentResumes: applications, withResumeVersion, undated, replies, counts, stageCounts,
     sources: ranked(sources), resumes: ranked(resumes),
     rejections: [...rejectionGroups.values()].sort((a, b) => b.count - a.count || a.stage.localeCompare(b.stage, 'pt-BR'))
   };
