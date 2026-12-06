@@ -1,6 +1,6 @@
-import {isProcessClosed} from './job-results.js?v=22';
-
-const DAY_IN_MS = 86_400_000;
+import {isProcessClosed} from './job-results.js?v=23';
+import {isPreparingStatus, isApplication} from './job-metrics.js?v=23';
+import {dayDiff, localToday, validDate} from './job-dates.js?v=23';
 
 export const PIPELINE_GROUPS = Object.freeze([
   Object.freeze({
@@ -56,64 +56,14 @@ function normalizeText(value) {
   return String(value ?? '').trim().toLocaleLowerCase('pt-BR');
 }
 
-function dateParts(value) {
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) return null;
-    return {
-      year: value.getFullYear(),
-      month: value.getMonth() + 1,
-      day: value.getDate()
-    };
-  }
-
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? '').trim());
-  if (!match) return null;
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const timestamp = Date.UTC(year, month - 1, day);
-  const date = new Date(timestamp);
-
-  if (
-    date.getUTCFullYear() !== year
-    || date.getUTCMonth() + 1 !== month
-    || date.getUTCDate() !== day
-  ) return null;
-
-  return {year, month, day};
-}
-
-function dateStamp(value) {
-  const parts = dateParts(value);
-  return parts ? Date.UTC(parts.year, parts.month - 1, parts.day) : null;
-}
-
-function localToday() {
-  const date = new Date();
-  return {year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate()};
-}
-
-function todayStamp(today) {
-  const explicit = dateStamp(today);
-  if (explicit !== null) return explicit;
-  const fallback = localToday();
-  return Date.UTC(fallback.year, fallback.month - 1, fallback.day);
-}
-
 /**
  * Descreve quando o próximo follow-up acontece em relação ao dia informado.
  * Datas persistidas pelo app usam o formato ISO YYYY-MM-DD.
  */
 export function followupTiming(record, today) {
-  if (!record || typeof record !== 'object' || Array.isArray(record)) {
-    return {label: 'Sem follow-up', state: 'none'};
-  }
-
-  const followupStamp = dateStamp(record.followupDate);
-  if (followupStamp === null) return {label: 'Sem follow-up', state: 'none'};
-
-  const difference = Math.round((followupStamp - todayStamp(today)) / DAY_IN_MS);
+  const reference = today instanceof Date ? localToday(today) : validDate(today);
+  const difference = dayDiff(reference || localToday(), record?.followupDate || '');
+  if (difference === null) return {label: 'Sem follow-up', state: 'none'};
   if (difference < 0) {
     const days = Math.abs(difference);
     return {
@@ -126,10 +76,15 @@ export function followupTiming(record, today) {
   return {label: `Em ${difference} dias`, state: 'upcoming'};
 }
 
-function isOverdueAwaitingFollowup(record, today) {
-  return normalizeText(record.response) === normalizeText('Aguardando')
+export function hasPendingFollowup(record) {
+  return Boolean(validDate(record.followupDate))
+    && normalizeText(record.response) === 'aguardando'
     && !isProcessClosed(record.status)
-    && followupTiming(record, today).state === 'overdue';
+    && (!isPreparingStatus(record.status) || isApplication(record));
+}
+
+export function isOverdueAwaitingFollowup(record, today) {
+  return hasPendingFollowup(record) && followupTiming(record, today).state === 'overdue';
 }
 
 /**

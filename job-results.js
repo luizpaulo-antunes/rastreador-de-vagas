@@ -1,4 +1,5 @@
-import {isApplication} from './job-metrics.js?v=21';
+import {addDays, validDate} from './job-dates.js?v=23';
+import {isApplication} from './job-metrics.js?v=23';
 
 export const INTERVIEW_STAGES = ['Entrevista RH', 'Entrevista técnica', 'Entrevista final'];
 export const PROCESS_STAGES = ['Triagem', ...INTERVIEW_STAGES.slice(0, 2), 'Desafio técnico', 'Entrevista final', 'Oferta recebida'];
@@ -31,16 +32,9 @@ export const REPORT_COUNTS = [
 const TERMINAL_STATUSES = new Set([
   'Descartada', ...Object.values(EVENT_TYPES).filter(type => type.terminal).map(type => type.status)
 ].map(status => status.toLocaleLowerCase('pt-BR')));
-const DAY = 86_400_000;
 
 export function isProcessClosed(status) {
   return TERMINAL_STATUSES.has(String(status || '').trim().toLocaleLowerCase('pt-BR'));
-}
-
-function validDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value ? value : '';
 }
 
 export function processStageLabel(stage) {
@@ -169,14 +163,14 @@ export function resultFacts(record, today) {
   if (offers) stages.add('Oferta recebida');
   const hires = types.has('hired') || base.status === 'Contratada';
   const advances = PROCESS_STAGES.some(stage => stages.has(stage)) || offers || hires;
-  const rejections = types.has('rejected') || base.status === 'Rejeitada' || base.response === 'Resposta negativa';
+  const rejections = types.has('rejected') || base.status === 'Rejeitada' || (base.response === 'Resposta negativa' && base.status !== 'Vaga cancelada ou suspensa');
   const cancelled = types.has('cancelled') || base.status === 'Vaga cancelada ou suspensa';
   const information = types.has('information');
-  const unspecified = base.response === 'Resposta positiva' && !PROCESS_STAGES.includes(base.status) && base.status !== 'Contratada';
+  const unspecified = base.response === 'Resposta positiva' && !PROCESS_STAGES.includes(base.status) && !['Contratada', 'Oferta recusada'].includes(base.status);
   const replied = advances || rejections || cancelled || information || unspecified;
   const pending = !replied && !isProcessClosed(record.status);
   const sent = validDate(record.dateApplied);
-  const deadline = validDate(record.followupDate) || (sent ? new Date(+new Date(sent) + 7 * DAY).toISOString().slice(0, 10) : '');
+  const deadline = validDate(record.followupDate) || addDays(sent, 7);
   const overdue = pending && (Boolean(deadline && deadline < today) || record.status === 'Sem resposta' || record.response === 'Sem resposta');
   return {
     replied, advances, rejections, cancelled, information, unspecified, offers, hires, overdue, stages,

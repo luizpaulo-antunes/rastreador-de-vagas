@@ -1,3 +1,4 @@
+import {careerDuration, skillDuration, yearMentions} from './experience-years.js?v=23';
 const LEVELS = {
   expert: {factor: 1, label: 'Forte'},
   strong: {factor: 0.9, label: 'Forte'},
@@ -112,8 +113,8 @@ function containsAlias(text, alias) {
   return sourceTokens.some((_, index) => termTokens.every((token, offset) => sourceTokens[index + offset] === token));
 }
 
-function recommendationFor(score, count) {
-  if (count < 3) return {tone: 'neutral', title: 'Informação insuficiente', text: 'Cole a descrição completa da vaga para uma análise útil.'};
+function recommendationFor(score) {
+  if (score === null) return {tone: 'neutral', title: 'Informação insuficiente', text: 'Há poucos requisitos comparáveis para estimar a aderência geral.'};
   if (score >= 80) return {tone: 'success', title: 'Alta aderência — vale aplicar', text: 'Seu histórico cobre a maior parte dos requisitos detectados. Personalize o currículo com as evidências listadas.'};
   if (score >= 65) return {tone: 'accent', title: 'Boa aderência — aplique com currículo adaptado', text: 'Você tem uma base competitiva. Trate as lacunas com honestidade e destaque experiências transferíveis.'};
   if (score >= 50) return {tone: 'warning', title: 'Aderência parcial — avalie o contexto', text: 'A candidatura pode valer a pena, mas há lacunas relevantes. Não declare ferramentas sem experiência comprovada.'};
@@ -143,7 +144,7 @@ function cleanRequirementLine(value) {
   return String(value || '')
     .trim()
     .replace(/^\s*(?:>+|#{1,6})\s*/, '')
-    .replace(/^\s*(?:[-*•▪◦‣✓✔✅☑🔹🔸]+|\d{1,2}[.)])\s*/u, '')
+    .replace(/^\s*(?:[-*•▪◦‣✓✔✅☑🔹🔸]+|\d{1,2}[.)](?!\d))\s*/u, '')
     .replaceAll('**', '')
     .replace(/^\s*[_`]+|[_`]+\s*$/g, '')
     .trim();
@@ -195,7 +196,13 @@ function parseRequirementUnits(description) {
     const lineSection = inferredSectionFor(line, section);
     for (const text of splitRequirementSentences(line)) units.push({text, section: lineSection});
   }
-  return units;
+  const unique = new Map();
+  for (const unit of units) {
+    const key = normalize(unit.text).replace(/[.!?;]+$/, '').trim();
+    const prior = unique.get(key);
+    if (!prior || SECTION_WEIGHTS[unit.section] > SECTION_WEIGHTS[prior.section]) unique.set(key, unit);
+  }
+  return [...unique.values()];
 }
 
 function normalizedProfileSeniority(profile) {
@@ -230,11 +237,9 @@ function seniorityFactor(requiredYears, candidate) {
   return 0;
 }
 
-function senioritySignalFor(text, profile) {
+function senioritySignalFor(mentions, profile) {
   if (!profile) return null;
-  const years = [...text.matchAll(/(?:^|[^0-9])(\d{1,2})\s*\+?\s*(?:years?|anos?)/g)]
-    .map(match => Number(match[1]))
-    .filter(value => Number.isFinite(value) && value > 0 && value <= 40);
+  const years = mentions.filter(careerDuration).map(item => item.years);
   if (!years.length) return null;
   const requiredYears = Math.max(...years);
   const candidate = normalizedProfileSeniority(profile);
@@ -285,7 +290,12 @@ function senioritySignalForTitle(title, profile) {
 }
 
 function displayItemsFrom(signals) {
-  return [...new Map(signals.map(item => [item.id, item])).values()];
+  const items = new Map();
+  for (const item of signals) {
+    const previous = items.get(item.id);
+    if (!previous || item.factor < previous.factor) items.set(item.id, item);
+  }
+  return [...items.values()];
 }
 
 function analysisContextFrom(options) {
@@ -298,41 +308,43 @@ function analysisContextFrom(options) {
   return {skillCatalog: [], profile: null};
 }
 
-function evaluatedSkill(skill) {
+function evaluatedSkill(skill, mentions) {
   const configured = LEVELS[skill.level];
   const factor = Number.isFinite(skill.factor)
     ? Math.max(0, Math.min(1, skill.factor))
     : configured?.factor ?? 0;
-  return {
-    ...skill,
-    factor,
-    levelLabel: skill.levelLabel || configured?.label || (factor > 0 ? 'Prática' : 'Lacuna'),
-    weight: skill.weight || 1,
-  };
+  const result = {...skill, factor, levelLabel: skill.levelLabel || configured?.label || (factor > 0 ? 'Prática' : 'Lacuna'), weight: skill.weight || 1};
+  const required = skillDuration(mentions, skill.aliases);
+  if (required === null || skill.id === 'qa') return result;
+
+  const documented = yearMentions(normalize(skill.years))[0]?.years;
+  result.label = `${skill.label} (${required}+ anos)`;
+  if (documented === undefined || documented < required) {
+    result.factor = Math.min(factor, 0.6, (documented ?? required) / required);
+    result.levelLabel = result.factor > 0 ? 'Parcial' : 'Lacuna';
+  }
+  return result;
 }
 
 export function analyzeJobDescription(description, options = {}) {
   const {skillCatalog, profile} = analysisContextFrom(options);
   const requirementUnits = parseRequirementUnits(description);
-  const evaluatedUnits = [];
+  let evaluatedRequirementCount = 0;
   const allSignals = [];
   const scoringCriteria = [];
 
   for (const unit of requirementUnits) {
     const normalized = normalize(unit.text);
+    const mentions = yearMentions(normalized);
     const signals = skillCatalog
       .filter(skill => Array.isArray(skill.aliases) && skill.aliases.some(alias => containsAlias(normalized, alias)))
-      .map(evaluatedSkill);
-    const seniority = senioritySignalFor(normalized, profile);
+      .map(skill => evaluatedSkill(skill, mentions));
+    const seniority = senioritySignalFor(mentions, profile);
     if (seniority) signals.unshift(seniority);
     const uniqueSignals = displayItemsFrom(signals);
     if (!uniqueSignals.length) continue;
 
-    const signalWeight = uniqueSignals.reduce((sum, item) => sum + item.weight, 0);
-    const earnedSignalWeight = uniqueSignals.reduce((sum, item) => sum + item.weight * item.factor, 0);
-    const unitFactor = signalWeight ? earnedSignalWeight / signalWeight : 0;
-    const unitWeight = uniqueSignals.reduce((sum, item) => sum + SECTION_WEIGHTS[unit.section] * item.weight, 0);
-    evaluatedUnits.push({...unit, factor: unitFactor, weight: unitWeight, signalCount: uniqueSignals.length});
+    evaluatedRequirementCount++;
     allSignals.push(...uniqueSignals);
     scoringCriteria.push(...uniqueSignals.map(item => ({
       section: unit.section,
@@ -353,7 +365,6 @@ export function analyzeJobDescription(description, options = {}) {
   const rawScore = totalWeight ? earnedWeight / totalWeight * 100 : 0;
   const score = Math.max(0, Math.min(100, Math.round(Number.isFinite(rawScore) ? rawScore : 0)));
   const unique = displayItemsFrom(allSignals);
-  const evaluatedRequirementCount = evaluatedUnits.length;
   const totalRequirementCount = requirementUnits.length;
   const unmappedRequirementCount = Math.max(0, totalRequirementCount - evaluatedRequirementCount);
   const scoreBreakdown = ['required', 'general', 'responsibilities', 'preferred', 'skills']
@@ -371,10 +382,13 @@ export function analyzeJobDescription(description, options = {}) {
       };
     })
     .filter(item => item.criterionCount > 0);
-  const recognizedCoverage = totalRequirementCount ? Math.round(evaluatedRequirementCount / totalRequirementCount * 100) : 0;
-  const coverageLabel = recognizedCoverage >= 75 ? 'alta' : recognizedCoverage >= 45 ? 'média' : 'baixa';
+  const coverage = totalRequirementCount ? evaluatedRequirementCount / totalRequirementCount * 100 : 0;
+  const recognizedCoverage = Math.round(coverage);
+  const coverageLabel = coverage >= 75 ? 'alta' : coverage >= 45 ? 'média' : 'baixa';
+  const overallScore = evaluatedRequirementCount >= 3 && coverageLabel !== 'baixa' ? score : null;
   return {
     score,
+    overallScore,
     detectedCount: evaluatedRequirementCount,
     evaluatedRequirementCount,
     totalRequirementCount,
@@ -387,7 +401,7 @@ export function analyzeJobDescription(description, options = {}) {
     recognizedCoverage,
     coverageLabel,
     requiredGapCount: scoringCriteria.filter(item => item.section === 'required' && item.factor === 0).length,
-    recommendation: recommendationFor(score, evaluatedRequirementCount),
+    recommendation: recommendationFor(overallScore),
   };
 }
 

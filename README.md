@@ -30,6 +30,9 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 
 - Em uma vaga aplicada, **Registrar retorno** guarda cada evento e atualiza o status do processo. Convite e entrevista realizada são registros distintos. Confirmações de recebimento ficam fora da taxa de retorno.
 - **Resultados** mostra candidaturas enviadas, empresas únicas, currículos enviados (um por candidatura, mesmo quando a versão é desconhecida), funil, rejeições por etapa e motivo e comparações por origem e currículo. O filtro recorta pela data de envio e considera todos os retornos já registrados para as candidaturas do período.
+- **Para aplicar** fica fora do total de envios. Sem uma data de envio válida, uma vaga marcada **Aplicada** entra no total geral e fica fora dos recortes por período. Editar outros campos preserva essa data como desconhecida.
+- O contador e a agenda mostram todos os follow-ups pendentes com data válida. Os prazos usam dias de calendário no fuso local.
+- A análise exibe e salva a aderência geral ao comparar pelo menos três itens distintos e reconhecer ao menos 45% da descrição. Abaixo desse limite, exibe a cobertura e as evidências por requisito. Uma nota calculada de 0% aparece no cartão da vaga.
 - Vagas antigas continuam no balanço com os fatos conhecidos. Uma entrevista antiga só conta como realizada quando for registrada no histórico.
 - **Baixar CSV** guarda o balanço do período para consulta futura. O backup JSON inclui o histórico detalhado de cada vaga.
 

@@ -285,3 +285,21 @@ test('sincronização descarta evidência de uma versão substituída antes de h
 
   assert.equal(merged, null);
 });
+
+test('duração de carreira e de cada ferramenta ficam ligadas à sua evidência em PT e EN', () => {
+  for (const text of [
+    '10+ anos em QA, 2+ anos de experiência com Playwright e TypeScript. Selenium (1,5 anos).',
+    '10+ years in QA, 2+ years using Playwright and TypeScript. Selenium (1.5 years).'
+  ]) {
+    const profile = buildUserProfileFromResumeText(text);
+    assert.equal(profile.seniority.years, 10);
+    assert.match(skill(profile, 'playwright').years, /^2\+/);
+    assert.match(skill(profile, 'typescript').years, /^2\+/);
+    assert.match(skill(profile, 'selenium').years, /^1\.5\+/);
+    const result = analyzeJobDescription('3–5 years with Playwright.', {profile});
+    assert.ok(result.partials.some(item => item.id === 'playwright' && item.label.includes('3+')));
+    assert.ok(!result.matches.some(item => item.id === 'seniority'));
+  }
+  const profile = buildUserProfileFromResumeText('2 anos de experiência com Playwright.');
+  assert.equal(profile.seniority.years, null);
+});

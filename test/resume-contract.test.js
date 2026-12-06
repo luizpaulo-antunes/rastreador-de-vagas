@@ -165,52 +165,24 @@ test('cada conta usa somente o perfil criado do próprio currículo', () => {
 });
 
 test('app shell offline inclui os recursos versionados usados pelo app e pelo balanço', () => {
-  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v22["'];/);
-
-  for (const asset of [
-    './styles.css?v=20',
-    './app.js?v=22',
-    './profile-data.js?v=18',
-    './auth-utils.js?v=18',
-    './job-metrics.js?v=21',
-    './job-email.js?v=20',
-    './job-pipeline.js?v=22',
-    './job-results.js?v=22',
-    './resume-utils.js?v=18',
-    './resume-service.js?v=18',
-    './resume-library.js?v=18',
-    './profile-service.js?v=18',
-    './user-storage.js?v=18',
-    './resume-pdf.js?v=18',
-    './user-profile.js?v=18',
-    './account-isolation.js?v=18',
-    './cover-letter.js?v=18'
-  ]) {
-    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell`);
+  const assets = new Set([...serviceWorkerSource.matchAll(/'([.][/][^']+)'/g)].map(match => match[1]));
+  const entryPoints = [...indexHtml.matchAll(/(?:src|href)="(?:[.][/])?([^"]+[?]v=\d+)"/g)]
+    .map(match => './' + match[1]);
+  assert.ok(entryPoints.some(path => path.startsWith('./app.js?')));
+  assert.ok(entryPoints.some(path => path.startsWith('./styles.css?')));
+  const visited = new Set();
+  function checkAsset(path) {
+    if (visited.has(path)) return;
+    visited.add(path);
+    assert.ok(assets.has(path), `${path} ausente do cache offline`);
+    const filename = path.split('?')[0];
+    if (!filename.endsWith('.js')) return;
+    for (const [, dependency] of readProjectFile(filename).matchAll(/from ['"]([.][/][^'"]+)['"]/g)) {
+      checkAsset(dependency);
+    }
   }
+  entryPoints.forEach(checkAsset);
 
-  for (const modulePath of [
-    './profile-data.js?v=18',
-    './auth-utils.js?v=18',
-    './job-metrics.js?v=21',
-    './job-email.js?v=20',
-    './job-pipeline.js?v=22',
-    './job-results.js?v=22',
-    './resume-service.js?v=18',
-    './resume-library.js?v=18',
-    './profile-service.js?v=18',
-    './user-storage.js?v=18',
-    './resume-pdf.js?v=18',
-    './user-profile.js?v=18',
-    './account-isolation.js?v=18',
-    './cover-letter.js?v=18'
-  ]) {
-    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app`);
-  }
-
-  assert.ok(indexHtml.includes('styles.css?v=20'));
-  assert.ok(indexHtml.includes('app.js?v=22'));
-  assert.doesNotMatch(`${indexHtml}\n${appSource}\n${serviceWorkerSource}`, /\?v=[0-9]\b/);
 });
 
 test('schema cria tabela privada de currículos com RLS por usuário', () => {

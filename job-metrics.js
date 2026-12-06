@@ -1,3 +1,5 @@
+import {validDate} from './job-dates.js?v=23';
+
 const APPLICATION_STATUSES = new Set([
   'Aplicada',
   'Confirmação recebida',
@@ -19,8 +21,14 @@ export function hasApplicationStatus(status) {
   return APPLICATION_STATUSES.has(String(status || '').trim());
 }
 
+export function isPreparingStatus(status) {
+  return ['Vaga salva', 'Avaliando', 'Para aplicar', 'Descartada'].includes(status);
+}
+
 export function isApplication(record) {
-  return Boolean(String(record?.dateApplied || '').trim()) || hasApplicationStatus(record?.status);
+  // Older saved records may carry an explicit submission date under “Vaga salva”.
+  if (isPreparingStatus(record?.status) && record.status !== 'Vaga salva') return false;
+  return hasApplicationStatus(record?.status) || Boolean(validDate(record?.dateApplied));
 }
 
 export function applicationRecords(records = []) {
@@ -28,11 +36,11 @@ export function applicationRecords(records = []) {
 }
 
 export function trackedRecords(records = []) {
-  return records.filter(record => record && typeof record === 'object');
+  return records.filter(record => record && typeof record === 'object' && !Array.isArray(record));
 }
 
 export function ensureApplicationDate(record, today) {
-  if (!record || String(record.dateApplied || '').trim() || !hasApplicationStatus(record.status)) return record;
+  if (!record || validDate(record.dateApplied) || !hasApplicationStatus(record.status)) return record;
   return {...record, dateApplied: today};
 }
 
@@ -59,8 +67,7 @@ export function savedJobFormDefaults() {
 }
 
 export function applicationFormRecord(record, previous, {today, followupDate}) {
-  const preparing = ['Vaga salva', 'Avaliando', 'Para aplicar', 'Descartada'].includes(record.status);
-  if (preparing) {
+  if (isPreparingStatus(record.status)) {
     const saved = {
       ...record,
       ...savedJobFormDefaults(),
@@ -74,11 +81,21 @@ export function applicationFormRecord(record, previous, {today, followupDate}) {
     }
     return saved;
   }
-  const applied = {...ensureApplicationDate(record, today)};
+  const newlyApplied = !isApplication(previous);
+  const applied = newlyApplied ? {...ensureApplicationDate(record, today)} : {...record};
+  if (newlyApplied && applied.status === 'Aplicada' && (!applied.nextAction || applied.nextAction === 'Preparar e enviar candidatura')) {
+    applied.nextAction = 'Acompanhar retorno e fazer follow-up';
+  }
   if (applied.dateApplied && (!applied.response || applied.response === 'Não se aplica')) applied.response = 'Aguardando';
   if (applied.dateApplied && !applied.lastInteraction) applied.lastInteraction = applied.dateApplied;
-  if (applied.dateApplied && applied.response === 'Aguardando' && !applied.followupDate && !isApplication(previous)) {
+  if (applied.dateApplied && applied.response === 'Aguardando' && !applied.followupDate && newlyApplied) {
     applied.followupDate = followupDate;
   }
   return applied;
+}
+
+export function fitPercentage(value) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+  const score = Number(value);
+  return Number.isFinite(score) && score >= 0 && score <= 100 ? score : null;
 }

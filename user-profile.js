@@ -1,4 +1,5 @@
-import {SKILL_CATALOG} from './profile-data.js?v=18';
+import {careerDuration, skillDuration, yearMentions} from './experience-years.js?v=23';
+import {SKILL_CATALOG} from './profile-data.js?v=23';
 
 const ACTION_TERMS = [
   'built', 'created', 'developed', 'designed', 'implemented', 'maintained', 'automated', 'tested', 'validated', 'used', 'worked with',
@@ -41,7 +42,7 @@ function containsAlias(text, alias) {
 
 function cleanSegment(value) {
   return String(value || '')
-    .replace(/^\s*(?:[-*\u2022\u25aa\u25e6\u2023\u2713\u2714\u2705\u2611]+|\d{1,2}[.)])\s*/u, '')
+    .replace(/^\s*(?:[-*\u2022\u25aa\u25e6\u2023\u2713\u2714\u2705\u2611]+|\d{1,2}[.)](?!\d))\s*/u, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -89,30 +90,21 @@ function evidenceScore(segment, aliases) {
 
 function evidenceForSkill(segments, skill) {
   const aliases = Array.isArray(skill.aliases) ? skill.aliases : [];
-  return segments
+  const candidates = segments
     .filter(segment => {
       const normalized = normalize(segment);
       return aliases.some(alias => containsAlias(normalized, alias)) && !isNegatedEvidence(normalized, aliases);
     })
-    .sort((left, right) => evidenceScore(right, aliases) - evidenceScore(left, aliases) || left.localeCompare(right))[0] || null;
+    .map(segment => ({segment, score: evidenceScore(segment, aliases), years: skillDuration(yearMentions(normalize(segment)), aliases)}))
+    .sort((left, right) => right.score - left.score || left.segment.localeCompare(right.segment));
+  if (!candidates.length) return null;
+  const best = candidates[0];
+  const longest = candidates.reduce((prior, item) => (item.years ?? 0) > (prior.years ?? 0) ? item : prior, best);
+  return best === longest ? best.segment : `${best.segment} | ${longest.segment}`;
 }
 
-function yearsFromEvidence(evidence, aliases) {
+function inferredSkillLevel(evidence, years) {
   const normalized = normalize(evidence);
-  const values = (aliases || []).flatMap(alias => {
-    const term = normalize(alias).trim();
-    if (!term) return [];
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const before = new RegExp(`(\\d{1,2})\\s*\\+?\\s*(?:years?|anos?)(?:\\s+(?:of|de)\\s+experience|\\s+de\\s+experiencia)?[^.;]{0,60}\\b${escaped}\\b`, 'gi');
-    const after = new RegExp(`\\b${escaped}\\b[^.;]{0,60}?(\\d{1,2})\\s*\\+?\\s*(?:years?|anos?)`, 'gi');
-    return [...normalized.matchAll(before), ...normalized.matchAll(after)].map(match => Number(match[1]));
-  }).filter(value => Number.isFinite(value) && value > 0 && value <= 40);
-  return values.length ? Math.max(...values) : null;
-}
-
-function inferredSkillLevel(evidence, aliases) {
-  const normalized = normalize(evidence);
-  const years = yearsFromEvidence(evidence, aliases);
   if ((years !== null && years >= 5) || hasTerm(normalized, STRONG_TERMS)) return 'strong';
   if ((years !== null && years >= 1) || hasTerm(normalized, ACTION_TERMS)) return 'working';
   if (hasTerm(normalized, EXPOSURE_TERMS)) return 'exposure';
@@ -134,28 +126,19 @@ function personalizedSkill(skill, evidence) {
       evidence: 'Competência não identificada no currículo enviado.',
     };
   }
-  const years = yearsFromEvidence(evidence, taxonomy.aliases);
+  const years = skillDuration(yearMentions(normalize(evidence)), taxonomy.aliases);
   return {
     ...taxonomy,
-    level: inferredSkillLevel(evidence, taxonomy.aliases),
+    level: inferredSkillLevel(evidence, years),
     ...(years !== null ? {years: `${years}+ anos mencionados no currículo`} : {}),
     evidence,
   };
 }
 
 function explicitCareerYears(segments) {
-  const durationPatterns = [
-    /(?:more than|over)?\s*(\d{1,2})\s*\+?\s*years?\s+(?:of\s+)?(?:professional\s+)?experience\b/i,
-    /(?:more than|over)?\s*(\d{1,2})\s*\+?\s*years?\s+in\s+(?:qa|quality assurance|quality engineering|software testing|software quality)\b/i,
-    /(?:mais de|acima de)?\s*(\d{1,2})\s*\+?\s*anos?\s+(?:de\s+experiencia|em\s+(?:qa|qualidade de software|testes de software|tecnologia da informacao|ti))\b/i,
-  ];
-  const candidates = segments.flatMap(segment => {
-    const normalized = normalize(segment);
-    const match = durationPatterns.map(pattern => normalized.match(pattern)).find(Boolean);
-    if (!match) return [];
-    const years = Number(match[1]);
-    return Number.isFinite(years) && years > 0 && years <= 40 ? [{years, evidence: segment}] : [];
-  });
+  const candidates = segments.flatMap(segment => yearMentions(normalize(segment))
+    .filter(careerDuration)
+    .map(({years}) => ({years, evidence: segment})));
   return candidates.sort((left, right) => right.years - left.years)[0] || null;
 }
 
@@ -261,18 +244,16 @@ function inferSeniority(segments, referenceYear) {
   };
 }
 
-function resolvedReferenceYear(segments, configuredYear) {
-  const value = Number(configuredYear);
-  if (Number.isInteger(value) && value >= 1900 && value <= 2200) return value;
-  const years = segments.flatMap(segment => [...segment.matchAll(/\b((?:19|20)\d{2})\b/g)].map(match => Number(match[1])));
-  return years.length ? Math.max(...years) : null;
+function resolvedReferenceYear(configuredYear) {
+  const year = Number(configuredYear);
+  return Number.isInteger(year) && year >= 1900 && year <= 2200 ? year : new Date().getFullYear();
 }
 
 export function buildUserProfileFromResumeText(resumeText, options = {}) {
   const text = String(resumeText || '').trim();
   const taxonomy = Array.isArray(options.skillCatalog) ? options.skillCatalog : SKILL_CATALOG;
   const segments = textSegments(text);
-  const referenceYear = resolvedReferenceYear(segments, options.referenceYear);
+  const referenceYear = resolvedReferenceYear(options.referenceYear);
   const skillCatalog = taxonomy.map(skill => personalizedSkill(skill, evidenceForSkill(segments, skill)));
   const detectedSkills = skillCatalog.filter(skill => skill.level !== 'gap');
 
@@ -329,8 +310,8 @@ function sourceProfileEntry(source) {
 }
 
 function yearsValue(value) {
-  const match = String(value || '').match(/\d{1,2}/);
-  return match ? Number(match[0]) : -1;
+  const match = String(value || '').match(/\d+(?:[.,]\d+)?/);
+  return match ? Number(match[0].replace(',', '.')) : -1;
 }
 
 function strongerSkill(left, right) {

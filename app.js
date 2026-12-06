@@ -1,4 +1,5 @@
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=18';
+import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=23';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -9,13 +10,13 @@ import {
   validateEmailAddress,
   validatePassword
 } from './auth-utils.js?v=18';
-import {applicationFormDefaults, applicationFormRecord, applicationRecords, isApplication, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=21';
-import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=20';
-import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=22';
+import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=23';
+import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=23';
+import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=23';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
   isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
-} from './job-results.js?v=22';
+} from './job-results.js?v=23';
 import {createUserStorage} from './user-storage.js?v=18';
 import {createResumeService} from './resume-service.js?v=18';
 import {createResumeLibrary} from './resume-library.js?v=18';
@@ -29,7 +30,7 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=18';
+} from './user-profile.js?v=23';
 import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
 const OPTIONS = {
@@ -113,28 +114,16 @@ function saveOutbox() {
 }
 
 function uid() {
-  return globalThis.crypto?.randomUUID?.() || `00000000-0000-4000-8000-${Date.now().toString().padStart(12, '0').slice(-12)}`;
-}
-
-function localToday() {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-
-function addDays(value, days) {
-  if (!value) return '';
-  const date = new Date(`${value}T12:00:00`);
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-function dayDiff(from, to = localToday()) {
-  if (!from) return null;
-  return Math.floor((new Date(`${to}T12:00:00`) - new Date(`${from}T12:00:00`)) / 86400000);
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function formatDate(value, compact = false) {
-  if (!value) return '—';
+  if (!validDate(value)) return '—';
   return new Intl.DateTimeFormat('pt-BR', compact ? {day: '2-digit', month: 'short'} : {}).format(new Date(`${value}T12:00:00`));
 }
 
@@ -204,6 +193,7 @@ function ensureSelectValue(select, value) {
 }
 
 function filteredRecords() {
+  const today = localToday();
   const query = $('#searchFilter').value.trim().toLocaleLowerCase('pt-BR');
   const filters = {
     status: $('#statusFilter').value,
@@ -217,12 +207,11 @@ function filteredRecords() {
     return (!query || haystack.includes(query)) && Object.entries(filters).every(([key, value]) => {
       if (!value || record[key] === value) return true;
       if (key !== 'response' || !value.startsWith('return:') || !isApplication(record)) return false;
-      return Boolean(resultFacts(record, localToday())[value.slice('return:'.length)]);
+      return Boolean(resultFacts(record, today)[value.slice('return:'.length)]);
     });
   }).sort((a, b) => {
-    const aLate = a.followupDate && a.response === 'Aguardando' && dayDiff(a.followupDate) > 0 ? 0 : 1;
-    const bLate = b.followupDate && b.response === 'Aguardando' && dayDiff(b.followupDate) > 0 ? 0 : 1;
-    return aLate - bLate || (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9) || (b.dateFound || '').localeCompare(a.dateFound || '');
+    const overdueFirst = Number(isOverdueAwaitingFollowup(b, today)) - Number(isOverdueAwaitingFollowup(a, today));
+    return overdueFirst || (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9) || validDate(b.dateFound).localeCompare(validDate(a.dateFound));
   });
 }
 
@@ -233,17 +222,16 @@ function hasActiveJobFilters() {
   );
 }
 
-function renderMetrics() {
+function renderMetrics(followups) {
   const tracked = trackedRecords(records);
   const applied = applicationRecords(records);
   const today = localToday();
   const replies = applied.filter(record => resultFacts(record, today).replied);
   const interviews = records.filter(record => PROCESS_STAGES.includes(record.status));
-  const followups = records.filter(record => record.followupDate && record.response === 'Aguardando' && !isTerminal(record));
   const overdue = followups.filter(record => dayDiff(record.followupDate) > 0);
   $('#metricApplied').textContent = tracked.length;
   $('#metricApplications').textContent = applied.length;
-  $('#metricResponse').textContent = applied.length ? `${Math.round(replies.length / applied.length * 100)}%` : '0%';
+  $('#metricResponse').textContent = applied.length ? `${percent(replies.length, applied.length)}%` : '—';
   $('#metricInterview').textContent = interviews.length;
   $('#metricFollowups').textContent = followups.length;
   $('#heroSummary').textContent = overdue.length
@@ -265,7 +253,7 @@ function renderJobs() {
   $('#jobList').innerHTML = groups.map(group => {
     const headingId = `pipeline-group-${group.id}`;
     const cards = group.records.map(record => {
-      const fit = Math.max(0, Math.min(100, Number(record.fit) || 0));
+      const fit = fitPercentage(record.fit);
       const terminal = isTerminal(record);
       const timing = followupTiming(terminal ? null : record, localToday());
       const waitingLabel = isApplication(record) && resultFacts(record, localToday()).overdue ? noReplyLabel(record) : '';
@@ -275,7 +263,7 @@ function renderJobs() {
         `Abrir vaga ${record.company || 'sem empresa'}, ${record.role || 'sem cargo'}`,
         `status ${record.status || 'não informado'}`,
         `prioridade ${priority}`,
-        fit ? `aderência ${fit} por cento` : '',
+        fit !== null ? `aderência ${fit} por cento` : '',
         waitingLabel,
         timing.state !== 'none' ? timing.label : '',
         terminal ? next : `próxima ação: ${next}`
@@ -291,7 +279,7 @@ function renderJobs() {
             ${waitingLabel && record.status !== 'Sem resposta' ? `<span class="chip warning">${escapeHtml(waitingLabel)}</span>` : ''}
             <span class="chip">${escapeHtml(record.source || 'Origem não informada')}</span>
             <span class="priority-label ${priorityClass(priority)}">Prioridade ${escapeHtml(priority)}</span>
-            ${fit ? `<span class="fit-badge">${fit}% aderência</span>` : ''}
+            ${fit !== null ? `<span class="fit-badge">${fit}% aderência</span>` : ''}
           </div>
           <div class="job-next">
             <span>${terminal ? 'Situação' : 'Próxima ação'}</span>
@@ -332,9 +320,7 @@ function renderJobs() {
   }
 }
 
-function renderFollowups() {
-  const list = records.filter(record => record.followupDate && record.response === 'Aguardando' && !isTerminal(record))
-    .sort((a, b) => a.followupDate.localeCompare(b.followupDate)).slice(0, 7);
+function renderFollowups(list) {
   $('#followupList').innerHTML = list.length ? list.map(record => {
     const timing = followupTiming(record, localToday());
     return `<button class="followup-item" type="button" data-edit-id="${escapeHtml(record.id)}" aria-label="Abrir ${escapeHtml(record.company)}, follow-up ${escapeHtml(timing.label)}">
@@ -449,9 +435,10 @@ function updateFilterCount() {
 }
 
 function render() {
-  renderMetrics();
+  const followups = records.filter(hasPendingFollowup).sort((a, b) => a.followupDate.localeCompare(b.followupDate));
+  renderMetrics(followups);
   renderJobs();
-  renderFollowups();
+  renderFollowups(followups);
   renderSearchReport();
   updateFilterCount();
 }
@@ -561,7 +548,7 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
 }
 
 function updateApplicationDateField() {
-  const preparing = ['Vaga salva', 'Avaliando', 'Para aplicar', 'Descartada'].includes($('#status').value);
+  const preparing = isPreparingStatus($('#status').value);
   $('#dateApplied').disabled = preparing;
   if ($('#dateApplied').disabled) $('#dateApplied').value = '';
 }
@@ -577,7 +564,7 @@ function recordFromForm() {
     record.responseDate = previous.responseDate;
     record.dateApplied ||= previous.dateApplied;
   }
-  record.fit = record.fit === '' ? '' : String(Math.max(0, Math.min(100, Number(record.fit))));
+  record.fit = String(fitPercentage(record.fit) ?? '');
   record.updatedAt = new Date().toISOString();
   return applicationFormRecord(record, previous, {
     today: localToday(),
@@ -1148,9 +1135,10 @@ function runFitAnalysis(event) {
   if (!result) return;
 
   $('#analysisResult').hidden = false;
-  $('#analysisScore').style.setProperty('--score', `${result.score}%`);
-  $('#analysisScore').dataset.score = `${result.score}%`;
-  $('#analysisScore').setAttribute('aria-label', `Aderência calculada: ${result.score}%`);
+  const scoreLabel = result.overallScore === null ? '—' : `${result.overallScore}%`;
+  $('#analysisScore').style.setProperty('--score', `${result.overallScore ?? 0}%`);
+  $('#analysisScore').dataset.score = scoreLabel;
+  $('#analysisScore').setAttribute('aria-label', result.overallScore === null ? 'Aderência indeterminada' : `Aderência calculada: ${scoreLabel}`);
   $('#analysisTitle').textContent = result.recommendation.title;
   const coverage = `${result.evaluatedRequirementCount} de ${result.totalRequirementCount} itens da vaga puderam ser comparados com o perfil.`;
   const unmapped = result.unmappedRequirementCount ? ` ${result.unmappedRequirementCount} não ${result.unmappedRequirementCount === 1 ? 'foi mapeado' : 'foram mapeados'} automaticamente e não ${result.unmappedRequirementCount === 1 ? 'entrou' : 'entraram'} na nota.` : '';
@@ -1177,13 +1165,16 @@ function useAnalysisInNewJob() {
   openJobForm({
     ...savedJobFormDefaults(),
     role: lastAnalysis.title,
-    fit: String(lastAnalysis.score),
+    fit: String(lastAnalysis.overallScore ?? ''),
     contactEmail: emailFromJobDescription(lastAnalysis.description),
     jobDescription: lastAnalysis.description
   });
   const strengths = lastAnalysis.matches.map(item => item.label).slice(0, 6).join(', ') || 'não identificados';
   const gaps = lastAnalysis.gaps.map(item => item.label).slice(0, 6).join(', ') || 'nenhuma lacuna explícita';
-  $('#notes').value = `Análise local de aderência: ${lastAnalysis.score}%. Pontos fortes: ${strengths}. Lacunas: ${gaps}.`;
+  const assessment = lastAnalysis.overallScore === null
+    ? `Aderência indeterminada (${lastAnalysis.evaluatedRequirementCount} de ${lastAnalysis.totalRequirementCount} itens comparados)`
+    : `Análise local de aderência: ${lastAnalysis.overallScore}%`;
+  $('#notes').value = `${assessment}. Pontos fortes: ${strengths}. Lacunas: ${gaps}.`;
   showToast('Vaga preparada para aplicar');
 }
 
@@ -1216,18 +1207,15 @@ async function importBackup(file) {
     if (!Array.isArray(incoming)) throw new Error('Formato inválido');
     const replace = confirm('OK: substituir os dados atuais.\nCancelar: adicionar o backup aos dados atuais.');
     const normalized = incoming.map(item => ({...item, id: isUuid(item.id) ? item.id : uid(), updatedAt: item.updatedAt || new Date().toISOString()}));
-    if (replace) records = normalized;
-    else {
-      const byId = new Map(records.map(item => [item.id, item]));
-      for (const item of normalized) byId.set(item.id, mergeProcessHistory(item, byId.get(item.id)));
-      records = [...byId.values()];
-    }
+    const byId = new Map((replace ? [] : records).map(item => [item.id, item]));
+    for (const item of normalized) byId.set(item.id, mergeProcessHistory(item, byId.get(item.id)));
+    records = [...byId.values()];
     saveLocalRecords();
     outbox = records.map(record => ({op: 'upsert', id: record.id, record}));
     saveOutbox();
     render();
     await flushOutbox();
-    showToast(`${normalized.length} vagas importadas`);
+    showToast(`${new Set(normalized.map(item => item.id)).size} vagas importadas`);
   } catch {
     alert('Este arquivo não é um backup válido do rastreador.');
   } finally { $('#importFile').value = ''; }

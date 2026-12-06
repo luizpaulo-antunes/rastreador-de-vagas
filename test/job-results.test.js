@@ -125,3 +125,29 @@ test('cada aplicação no período conta um currículo, mesmo sem versão escolh
   records[0] = {...records[0], status: 'Para aplicar', dateApplied: ''};
   assert.equal(summarizeSearch(records, range).sentResumes, 2);
 });
+
+test('balanço reconcilia estados legados, envios sem data e as duas bordas do período', () => {
+  const records = [
+    {...initial, status: 'Para aplicar', dateApplied: '2026-12-03'},
+    {...initial, status: 'Vaga salva', dateApplied: '2026-02-30'},
+    {...initial, status: 'Aplicada', dateApplied: 'inválida'},
+    {...initial, status: 'Vaga cancelada ou suspensa', response: 'Resposta negativa', dateApplied: '2026-12-01'},
+    {...initial, status: 'Oferta recusada', response: 'Resposta positiva', dateApplied: '2026-12-06'},
+    {...initial, dateApplied: '2026-12-07'}
+  ];
+  const all = summarizeSearch(records, {today});
+  const period = summarizeSearch(records, {today, from: '2026-12-01', to: '2026-12-06'});
+  assert.equal(all.applications, 4);
+  assert.equal(all.undated, 1);
+  assert.equal(period.applications, 2);
+  assert.equal(period.sentResumes, 2);
+  assert.equal(period.replies, 2);
+  assert.equal(period.companies, 1);
+  assert.equal(period.counts.cancelled, 1);
+  assert.equal(period.counts.offerDeclined, 1);
+  assert.equal(period.counts.rejections, 0);
+  assert.equal(period.counts.unspecified, 0);
+  for (const groups of [period.sources, period.resumes]) {
+    assert.equal(groups.reduce((sum, group) => sum + group.applications, 0), period.applications);
+  }
+});

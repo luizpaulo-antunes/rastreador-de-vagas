@@ -239,3 +239,19 @@ Experiência com Docker.
   });
   assert.equal(legacyResult.evaluatedRequirementCount, 0);
 });
+
+test('requisitos repetidos e cobertura insuficiente não produzem uma nota geral', () => {
+  const line = 'Experiência com Selenium.';
+  const repeated = analyze([line, line, line].join('\n'));
+  assert.equal(repeated.totalRequirementCount, 1);
+  assert.equal(repeated.overallScore, null);
+  const mapped = [line, 'Experiência com Playwright.', 'Conhecimento de Docker.'];
+  const unknown = Array.from({length: 8}, (_, index) => `Ferramenta proprietária ${index}.`);
+  const partial = analyze([...mapped, ...unknown].join('\n'));
+  assert.equal(partial.overallScore, null);
+  assert.equal(partial.evaluatedRequirementCount, 3);
+  assert.equal(partial.recommendation.tone, 'neutral');
+  const complete = analyze(mapped.join('\n'));
+  assert.equal(complete.overallScore, complete.score);
+  assert.ok(complete.overallScore > 0);
+});

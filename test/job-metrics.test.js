@@ -7,6 +7,7 @@ import {
   applicationFormRecord,
   applicationRecords,
   ensureApplicationDate,
+  fitPercentage,
   hasApplicationStatus,
   isApplication,
   savedJobFormDefaults,
@@ -130,4 +131,22 @@ test('resumo do pipeline separa vagas rastreadas de candidaturas enviadas', () =
 test('reconhece o status sem depender da posição dele no seletor', () => {
   assert.equal(hasApplicationStatus('  Confirmação recebida  '), true);
   assert.equal(hasApplicationStatus('Descartada'), false);
+});
+
+test('editar uma candidatura antiga sem data mantém o envio fora dos recortes por data', () => {
+  const legacy = {status: 'Aplicada', dateApplied: '', nextAction: 'Solicitar retorno'};
+  const dates = {today: '2026-12-06', followupDate: '2026-12-13'};
+  const edited = applicationFormRecord({...legacy, company: 'Outra'}, legacy, dates);
+  assert.equal(edited.dateApplied, '');
+  assert.equal(edited.nextAction, legacy.nextAction);
+  assert.equal(isApplication(edited), true);
+  const saved = savedJobFormDefaults();
+  const applied = applicationFormRecord({...saved, status: 'Aplicada'}, saved, dates);
+  assert.equal(applied.dateApplied, dates.today);
+  assert.equal(applied.nextAction, applicationFormDefaults(dates.today, dates.followupDate).nextAction);
+});
+
+test('zero de aderência é uma nota válida e campos vazios ou inválidos ficam indeterminados', () => {
+  for (const value of ['', '  ', null, undefined, false, [], 'NaN', -1, Infinity, 101]) assert.equal(fitPercentage(value), null);
+  for (const value of [0, '0', '50', 100]) assert.equal(fitPercentage(value), Number(value));
 });
