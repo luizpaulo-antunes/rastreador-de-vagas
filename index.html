@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body data-mobile-view="pipeline">
   <div class="app-shell">
@@ -26,6 +26,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <button class="secondary-button desktop-results" id="desktopResultsBtn" type="button" aria-controls="searchReport" aria-expanded="false">Resultados</button>
         <span class="sync-pill" id="syncPill" role="status" aria-live="polite">
           <span class="sync-dot" aria-hidden="true"></span><span id="syncPillText">Local</span>
         </span>
@@ -57,8 +58,8 @@
         <article class="metric metric-primary">
           <span>Vagas rastreadas</span><strong id="metricApplied">0</strong><small><span id="metricApplications">0</span> candidaturas enviadas</small>
         </article>
-        <article class="metric"><span>Resposta</span><strong id="metricResponse">0%</strong><small>dos envios</small></article>
-        <article class="metric"><span>Entrevistas</span><strong id="metricInterview">0</strong><small>ativas</small></article>
+        <article class="metric"><span>Taxa de retorno</span><strong id="metricResponse">0%</strong><small>dos envios</small></article>
+        <article class="metric"><span>Processos seletivos</span><strong id="metricInterview">0</strong><small>ativos</small></article>
         <article class="metric"><span>Follow-ups</span><strong id="metricFollowups">0</strong><small>pendentes</small></article>
       </section>
 
@@ -104,11 +105,51 @@
             <div class="side-heading"><div><p class="eyebrow">AGENDA</p><h2>Próximos follow-ups</h2></div></div>
             <div id="followupList" class="followup-list"></div>
           </section>
-          <section class="side-card insights-section" id="insightsSection" data-mobile-pane="insights">
-            <div class="side-heading"><div><p class="eyebrow">ORIGENS</p><h2>Taxa de resposta</h2></div></div>
-            <div id="sourceStats" class="source-list"></div>
-          </section>
         </aside>
+      </section>
+
+      <section class="search-report" id="searchReport" aria-labelledby="reportTitle" hidden>
+        <div class="section-heading report-heading">
+          <h2 id="reportTitle" tabindex="-1">Balanço da busca</h2>
+          <button class="secondary-button" id="downloadReportBtn" type="button" disabled>Baixar CSV</button>
+        </div>
+        <div class="report-dates">
+          <label>Enviadas a partir de<input id="reportFrom" type="date"></label>
+          <label>Enviadas até<input id="reportTo" type="date"></label>
+          <button class="text-button" id="clearReportDates" type="button" hidden>Limpar período</button>
+        </div>
+        <p class="report-note" id="reportMessage" role="status"></p>
+        <div id="reportData" hidden>
+          <div class="metrics report-metrics" id="reportMetrics"></div>
+          <div class="report-grid">
+            <section class="side-card" aria-labelledby="funnelTitle">
+              <h3 id="funnelTitle">Funil da busca</h3>
+              <ol class="report-funnel" id="reportFunnel"></ol>
+              <p class="report-note">Vagas únicas por marco, em relação ao total enviado. Algumas empresas pulam etapas.</p>
+              <details class="report-stages">
+                <summary>Etapas alcançadas</summary>
+                <dl class="report-counts" id="reportStages"></dl>
+              </details>
+            </section>
+            <section class="side-card" aria-labelledby="responseBreakdownTitle">
+              <h3 id="responseBreakdownTitle">Tipos de retorno</h3>
+              <dl class="report-counts" id="reportResponses"></dl>
+              <p class="report-note">Uma vaga pode ter vários tipos de retorno. Confirmações de recebimento ficam fora da taxa.</p>
+            </section>
+            <section class="side-card" id="reportRejectionSection" aria-labelledby="reportRejectionTitle" hidden>
+              <h3 id="reportRejectionTitle">Rejeições por etapa e motivo</h3>
+              <ul class="report-list" id="reportRejections"></ul>
+            </section>
+            <section class="side-card" aria-labelledby="sourcesTitle">
+              <h3 id="sourcesTitle">Por origem</h3>
+              <div id="sourceStats" class="source-list"></div>
+            </section>
+            <section class="side-card" aria-labelledby="resumesTitle">
+              <h3 id="resumesTitle">Por versão do currículo</h3>
+              <ul class="report-list" id="reportResumes"></ul>
+            </section>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -158,17 +199,42 @@
         </fieldset>
         <fieldset>
           <legend>Processo</legend>
+          <div class="process-summary" id="processSummary" hidden>
+            <div><span class="chip" id="processStatus"></span><p class="report-note" id="processWaiting" hidden></p></div>
+            <button class="secondary-button" id="openEventEditor" type="button" aria-controls="eventEditor" aria-expanded="false">Registrar retorno</button>
+          </div>
+          <section class="event-editor" id="eventEditor" aria-labelledby="eventEditorTitle" hidden>
+            <h3 id="eventEditorTitle">Registrar retorno</h3>
+            <div class="form-grid">
+              <label>Tipo<select id="eventType"></select></label>
+              <label>Data<input id="eventDate" type="date"></label>
+              <label id="eventStageRow" hidden>Etapa<select id="eventStage"></select></label>
+              <label id="eventReasonRow" hidden>Motivo<select id="eventReason"></select></label>
+              <label class="span-2">Observação (opcional)<textarea id="eventNote" rows="2" maxlength="500"></textarea></label>
+            </div>
+            <p class="form-error" id="eventError" role="alert" hidden></p>
+            <div class="event-actions">
+              <button class="text-button" id="cancelEvent" type="button">Cancelar</button>
+              <button class="primary-button" type="submit" id="saveEventBtn">Registrar e salvar</button>
+            </div>
+          </section>
           <div class="form-grid">
-            <label>Status<select id="status" name="status"></select></label>
-            <label>Resposta<select id="response" name="response"></select></label>
+            <label id="jobStatusRow">Status<select id="status" name="status"></select></label>
+            <input id="response" name="response" type="hidden">
+            <input id="responseDate" name="responseDate" type="hidden">
             <label>Data da candidatura<input id="dateApplied" name="dateApplied" type="date"></label>
-            <label>Data da resposta<input id="responseDate" name="responseDate" type="date"></label>
             <label>Última interação<input id="lastInteraction" name="lastInteraction" type="date"></label>
             <label>Próximo follow-up<input id="followupDate" name="followupDate" type="date"></label>
             <label>Aderência (%)<input id="fit" name="fit" type="number" min="0" max="100" inputmode="numeric"></label>
             <label>Currículo usado<select id="resumeUsed" name="resumeUsed"></select></label>
             <label class="span-2">Próxima ação<input id="nextAction" name="nextAction"></label>
           </div>
+          <section class="job-history" id="jobHistory" aria-labelledby="historyTitle" hidden>
+            <h3 id="historyTitle" tabindex="-1">Histórico do processo</h3>
+            <p class="report-note" id="historyLegacy" hidden></p>
+            <p class="report-note" id="historyEmpty">Nenhum retorno detalhado registrado.</p>
+            <ol class="history-list" id="historyList"></ol>
+          </section>
         </fieldset>
         <fieldset>
           <legend>Detalhes</legend>
@@ -459,6 +525,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=18"></script>
+  <script type="module" src="app.js?v=19"></script>
 </body>
 </html>

@@ -164,16 +164,17 @@ test('cada conta usa somente o perfil criado do próprio currículo', () => {
   assert.match(appSource, /profileCloudStatus === 'loading'/);
 });
 
-test('app shell e imports usam somente os módulos da versão 18', () => {
-  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v18["'];/);
+test('app shell offline inclui os recursos versionados usados pelo app e pelo balanço', () => {
+  assert.match(serviceWorkerSource, /const CACHE_NAME = ["']minhas-vagas-v19["'];/);
 
   for (const asset of [
-    './styles.css?v=18',
-    './app.js?v=18',
+    './styles.css?v=19',
+    './app.js?v=19',
     './profile-data.js?v=18',
     './auth-utils.js?v=18',
-    './job-metrics.js?v=18',
-    './job-pipeline.js?v=18',
+    './job-metrics.js?v=19',
+    './job-pipeline.js?v=19',
+    './job-results.js?v=19',
     './resume-utils.js?v=18',
     './resume-service.js?v=18',
     './resume-library.js?v=18',
@@ -184,14 +185,15 @@ test('app shell e imports usam somente os módulos da versão 18', () => {
     './account-isolation.js?v=18',
     './cover-letter.js?v=18'
   ]) {
-    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell v16`);
+    assert.ok(serviceWorkerSource.includes(`'${asset}'`), `${asset} não está no app shell`);
   }
 
   for (const modulePath of [
     './profile-data.js?v=18',
     './auth-utils.js?v=18',
-    './job-metrics.js?v=18',
-    './job-pipeline.js?v=18',
+    './job-metrics.js?v=19',
+    './job-pipeline.js?v=19',
+    './job-results.js?v=19',
     './resume-service.js?v=18',
     './resume-library.js?v=18',
     './profile-service.js?v=18',
@@ -201,11 +203,11 @@ test('app shell e imports usam somente os módulos da versão 18', () => {
     './account-isolation.js?v=18',
     './cover-letter.js?v=18'
   ]) {
-    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app v16`);
+    assert.ok(appSource.includes(`from '${modulePath}'`), `${modulePath} não está importado pelo app`);
   }
 
-  assert.ok(indexHtml.includes('styles.css?v=18'));
-  assert.ok(indexHtml.includes('app.js?v=18'));
+  assert.ok(indexHtml.includes('styles.css?v=19'));
+  assert.ok(indexHtml.includes('app.js?v=19'));
   assert.doesNotMatch(`${indexHtml}\n${appSource}\n${serviceWorkerSource}`, /\?v=[0-9]\b/);
 });
 

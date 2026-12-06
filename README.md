@@ -26,6 +26,13 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - Substituir um PDF atualiza as evidências daquela versão. Trocar o currículo principal muda apenas o documento padrão para envio; a base de aderência continua consolidando todas as versões.
 - A lista “Currículo usado” das candidaturas inclui as versões da conta e preserva nomes históricos.
 
+## Histórico e balanço da busca
+
+- Em uma vaga aplicada, **Registrar retorno** guarda cada evento e atualiza o status do processo. Convite e entrevista realizada são registros distintos. Confirmações de recebimento ficam fora da taxa de retorno.
+- **Resultados** mostra candidaturas enviadas, empresas únicas, envios com currículo registrado, funil, rejeições por etapa e motivo e comparações por origem e currículo. O filtro recorta pela data de envio e considera todos os retornos já registrados para as candidaturas do período.
+- Vagas antigas continuam no balanço com os fatos conhecidos. Uma entrevista antiga só conta como realizada quando for registrada no histórico.
+- **Baixar CSV** guarda o balanço do período para consulta futura. O backup JSON inclui o histórico detalhado de cada vaga.
+
 ## Sincronização configurada
 
 - Aplicativo: https://luizpaulo-antunes.github.io/rastreador-de-vagas/

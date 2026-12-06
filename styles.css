@@ -100,9 +100,55 @@ main { width: min(1240px, 100%); margin: 0 auto; padding: 24px 16px calc(112px +
 
 .workspace, .main-column, .side-column { min-width: 0; }
 .workspace { display: grid; gap: 28px; }
+.top-actions .desktop-results { display: none; }
+body[data-mobile-view="insights"] .workspace,
+body[data-mobile-view="insights"] [data-mobile-pane="pipeline"] { display: none; }
 .section-heading, .side-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .section-heading > *, .side-heading > * { min-width: 0; }
 .section-heading h2, .side-heading h2 { margin: 0; font-size: 22px; line-height: 1.1; letter-spacing: -.025em; }
+.report-heading { align-items: center; flex-wrap: wrap; }
+.report-heading h2 { font-size: clamp(27px, 4vw, 40px); }
+.report-dates { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 16px; }
+.report-dates label { display: grid; flex: 1 1 136px; gap: 6px; min-width: 0; max-width: 224px; color: var(--ink-secondary); font-size: .8125rem; font-weight: 700; }
+.report-dates input { min-width: 0; width: 100%; }
+.search-report { color: var(--ink); }
+.report-note { margin: 8px 0 0; color: var(--ink-secondary); font-size: .8125rem; line-height: 1.45; }
+.report-note:empty { display: none; }
+.report-metrics { margin-top: 20px; }
+.report-grid { display: grid; gap: 16px; align-items: start; }
+.report-grid .side-card { min-width: 0; min-height: 0; }
+.report-grid h3, .job-history h3, .event-editor h3 { margin: 0 0 12px; font-size: 1rem; }
+.report-funnel, .report-list, .history-list { margin: 0; padding: 0; list-style: none; }
+.report-funnel { display: grid; gap: 12px; }
+.report-funnel li > div:first-child, .report-counts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.report-funnel li strong, .report-counts dd, .report-list li > strong, .report-rate { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.report-funnel small { color: var(--ink-secondary); font-weight: 600; }
+.report-bar { height: 6px; margin-top: 6px; overflow: hidden; border-radius: 999px; background: var(--surface-soft); }
+.report-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.report-counts { margin: 0; }
+.report-counts > div, .report-list li { padding: 8px 0; }
+.report-counts > div + div, .report-list li + li, .history-list li + li { border-top: 1px solid var(--line); }
+.report-counts dd { margin: 0; font-weight: 700; }
+.report-stages { margin-top: 8px; border-top: 1px solid var(--line); }
+.report-stages summary { min-height: 48px; padding-block: 14px; color: var(--accent-strong); font-weight: 700; cursor: pointer; }
+.report-list li, .history-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.report-list strong, #sourceStats strong, .history-list p { overflow-wrap: anywhere; }
+.report-list small, #sourceStats small, .history-list small, .history-list time { display: block; margin-top: 4px; color: var(--ink-secondary); font-size: .8125rem; font-weight: 500; }
+#sourceStats .source-item { min-height: 48px; padding-block: 8px; }
+#sourceStats .source-item > span { margin: 0; }
+#sourceStats .source-item > span strong { color: var(--ink); }
+#sourceStats div.source-item { cursor: default; }
+.report-rate { text-align: end; }
+.process-summary { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.process-summary .chip { font-size: .8125rem; }
+.event-editor { margin-bottom: 16px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-soft); }
+.event-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; margin-top: 12px; }
+.job-history { margin-top: 20px; }
+.history-list li { align-items: start; padding: 8px 0; }
+.history-list time { margin: 0 0 4px; }
+.history-list p { margin: 6px 0 0; font-size: .875rem; white-space: pre-wrap; }
+#jobForm fieldset { min-width: 0; }
+#historyTitle, #reportTitle { scroll-margin-top: 16px; }
 .count { flex: 0 0 auto; color: var(--ink-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; text-align: end; }
 .search-row { display: grid; grid-template-columns: minmax(0, 1fr) 50px; gap: 8px; margin-bottom: 12px; }
 .search-field { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
@@ -393,6 +439,8 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
   .filter-button { padding: 0 14px; font-size: 14px; }
   .filter-panel { grid-template-columns: repeat(4, 1fr); align-items: end; }
   .form-grid { grid-template-columns: repeat(2, 1fr); }
+  .report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #reportRejectionSection { grid-column: 1 / -1; }
   .span-2 { grid-column: span 2; }
   .analysis-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .profile-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -405,14 +453,11 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
   body[data-mobile-view="followups"] [data-mobile-pane="insights"],
   body[data-mobile-view="insights"] [data-mobile-pane="pipeline"],
   body[data-mobile-view="insights"] [data-mobile-pane="followups"] { display: none; }
-  body[data-mobile-view="followups"] .side-column,
-  body[data-mobile-view="insights"] .side-column { display: grid; }
+  body[data-mobile-view="followups"] .side-column { display: grid; }
   body[data-mobile-view="followups"] .fab,
   body[data-mobile-view="insights"] .fab { display: none; }
-  body[data-mobile-view="followups"] .workspace,
-  body[data-mobile-view="insights"] .workspace { display: block; }
-  body[data-mobile-view="followups"] .side-card,
-  body[data-mobile-view="insights"] .side-card { min-height: 280px; }
+  body[data-mobile-view="followups"] .workspace { display: block; }
+  body[data-mobile-view="followups"] .side-card { min-height: 280px; }
 }
 
 @media (max-width: 760px) {
@@ -450,6 +495,7 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
   .topbar { position: static; width: min(1240px, 100%); margin: 0 auto; padding: 22px 24px 10px; border: 0; background: transparent; backdrop-filter: none; }
   main { padding: 36px 24px 64px; }
   .hero .desktop-create { display: inline-flex; flex: 0 0 auto; }
+  .top-actions .desktop-results { display: inline-flex; }
   .workspace { grid-template-columns: minmax(0, 1.8fr) minmax(280px, .7fr); align-items: start; }
   .side-column { position: sticky; top: 24px; }
   .fab, .bottom-nav { display: none; }

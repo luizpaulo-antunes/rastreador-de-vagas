@@ -1,3 +1,5 @@
+import {isProcessClosed} from './job-results.js?v=19';
+
 const DAY_IN_MS = 86_400_000;
 
 export const PIPELINE_GROUPS = Object.freeze([
@@ -46,13 +48,9 @@ const STATUS_GROUPS = new Map([
     .map(status => [normalizeText(status), 'waiting']),
   ...['Vaga salva', 'Avaliando', 'Para aplicar']
     .map(status => [normalizeText(status), 'prepare']),
-  ...['Contratada', 'Rejeitada', 'Retirada', 'Descartada']
+  ...['Contratada', 'Rejeitada', 'Vaga cancelada ou suspensa', 'Oferta recusada', 'Retirada', 'Descartada']
     .map(status => [normalizeText(status), 'closed'])
 ]);
-
-const TERMINAL_STATUSES = new Set(
-  ['Contratada', 'Rejeitada', 'Retirada', 'Descartada'].map(normalizeText)
-);
 
 function normalizeText(value) {
   return String(value ?? '').trim().toLocaleLowerCase('pt-BR');
@@ -130,7 +128,7 @@ export function followupTiming(record, today) {
 
 function isOverdueAwaitingFollowup(record, today) {
   return normalizeText(record.response) === normalizeText('Aguardando')
-    && !TERMINAL_STATUSES.has(normalizeText(record.status))
+    && !isProcessClosed(record.status)
     && followupTiming(record, today).state === 'overdue';
 }
 

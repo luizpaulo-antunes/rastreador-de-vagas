@@ -9,6 +9,8 @@ const APPLICATION_STATUSES = new Set([
   'Oferta recebida',
   'Contratada',
   'Rejeitada',
+  'Vaga cancelada ou suspensa',
+  'Oferta recusada',
   'Sem resposta',
   'Retirada'
 ]);

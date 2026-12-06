@@ -67,7 +67,7 @@ test('preenche a data ao salvar qualquer status inequívoco de candidatura', () 
   );
 });
 
-test('métrica e origens contabilizam todo card, inclusive vaga salva', () => {
+test('resumo do pipeline separa vagas rastreadas de candidaturas enviadas', () => {
   const records = [
     {id: '1', status: 'Vaga salva', dateApplied: '', source: 'LinkedIn'},
     {id: '2', status: 'Aplicada', dateApplied: '', source: 'LinkedIn'},
@@ -77,7 +77,6 @@ test('métrica e origens contabilizam todo card, inclusive vaga salva', () => {
   assert.deepEqual(trackedRecords(records).map(record => record.id), ['1', '2', '3', '4']);
   assert.deepEqual(applicationRecords(records).map(record => record.id), ['2', '3']);
   assert.match(appSource, /metricApplied'\)\.textContent = tracked\.length/);
-  assert.match(appSource, /stat\.tracked \+= 1/);
   assert.match(indexHtml, /<span>Vagas rastreadas<\/span><strong id="metricApplied">0<\/strong><small><span id="metricApplications">0<\/span> candidaturas enviadas<\/small>/);
 });
 test('reconhece o status sem depender da posição dele no seletor', () => {
