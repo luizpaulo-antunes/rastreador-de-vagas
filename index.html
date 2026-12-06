@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=19">
+  <link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body data-mobile-view="pipeline">
   <div class="app-shell">
@@ -195,6 +195,7 @@
             <label class="span-2">Detalhe da origem<input id="sourceDetail" name="sourceDetail" placeholder="Ex.: publicação da recrutadora"></label>
             <label>Contato<input id="contact" name="contact" autocomplete="name"></label>
             <label>E-mail<input id="contactEmail" name="contactEmail" type="email" inputmode="email" autocomplete="email"></label>
+            <button class="secondary-button span-2" id="prepareEmailBtn" type="submit" hidden>Preparar e-mail</button>
           </div>
         </fieldset>
         <fieldset>
@@ -239,6 +240,7 @@
         <fieldset>
           <legend>Detalhes</legend>
           <div class="form-grid">
+            <label class="span-2">Descrição da vaga <span class="optional-label">opcional</span><textarea id="jobDescription" name="jobDescription" rows="5"></textarea></label>
             <label class="span-2">Modalidade / fuso<input id="arrangement" name="arrangement"></label>
             <label>Contrato<select id="contract" name="contract"></select></label>
             <label>Moeda<select id="currency" name="currency"></select></label>
@@ -247,6 +249,38 @@
           </div>
         </fieldset>
         <button class="danger-button" id="deleteJobBtn" type="button" hidden>Excluir esta vaga</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="emailDialog" class="sheet-dialog" aria-labelledby="emailDialogTitle">
+    <form id="emailForm" method="dialog">
+      <header class="dialog-header">
+        <button class="icon-button" id="closeEmailDialog" type="button" aria-label="Fechar e-mail">×</button>
+        <div><h2 id="emailDialogTitle">E-mail de candidatura</h2></div>
+        <button class="text-button strong" type="submit">Salvar rascunho</button>
+      </header>
+      <div class="dialog-body email-body">
+        <p class="email-context" id="emailJobContext"></p>
+        <div class="form-grid">
+          <label class="span-2">Para<input id="emailTo" type="email" required autocomplete="email" inputmode="email" placeholder="E-mail de quem está recrutando"></label>
+          <label>Idioma da mensagem<select id="emailLanguage"><option value="pt-BR">Português (Brasil)</option><option value="en">English</option></select></label>
+          <button class="secondary-button" id="generateJobEmail" type="button">Gerar nova mensagem</button>
+          <label class="span-2">Assunto<input id="emailSubject" required maxlength="250"></label>
+          <label class="span-2">Mensagem<textarea id="emailBody" rows="12" required></textarea></label>
+        </div>
+        <p class="report-note">Revise o texto e use o assunto solicitado na publicação, se houver. Anexe o currículo no e-mail antes de enviar.</p>
+        <div class="email-actions">
+          <a class="primary-button" id="openGmail" target="_blank" rel="noopener noreferrer">Abrir no Gmail</a>
+          <a class="secondary-button" id="openEmailApp">Abrir no app de e-mail</a>
+          <button class="text-button" id="copyJobEmail" type="button">Copiar assunto e mensagem</button>
+          <button class="text-button" id="emailResumesBtn" type="button">Meus currículos</button>
+        </div>
+        <div class="email-confirmation" id="emailConfirmation">
+          <p class="report-note">Confirme o envio aqui para registrar a candidatura como aplicada e agendar o follow-up.</p>
+          <button class="secondary-button full" id="confirmEmailSent" type="button">Já enviei a candidatura</button>
+        </div>
+        <p class="cover-letter-status" id="emailStatus" role="status" aria-live="polite"></p>
       </div>
     </form>
   </dialog>
@@ -412,7 +446,7 @@
             <p class="cover-letter-status" id="coverLetterStatus" role="status" aria-live="polite" aria-atomic="true"></p>
           </div>
         </section>
-        <button class="secondary-button full" id="useAnalysisBtn" type="button">Registrar candidatura com este resultado</button>
+        <button class="secondary-button full" id="useAnalysisBtn" type="button">Salvar vaga para aplicar</button>
       </section>
 
       <details class="profile-details" data-profile-content open hidden>
@@ -525,6 +559,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=19"></script>
+  <script type="module" src="app.js?v=20"></script>
 </body>
 </html>

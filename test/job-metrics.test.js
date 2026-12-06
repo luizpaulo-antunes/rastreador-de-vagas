@@ -8,13 +8,20 @@ import {
   ensureApplicationDate,
   hasApplicationStatus,
   isApplication,
+  savedJobFormDefaults,
   trackedRecords
 } from '../job-metrics.js';
 
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('atalho da análise prepara uma candidatura enviada e contabilizável', () => {
+test('atalho da análise salva para aplicar e confirmação de envio preenche datas', () => {
+  const saved = savedJobFormDefaults();
+  assert.equal(saved.status, 'Para aplicar');
+  assert.equal(saved.response, 'Não se aplica');
+  assert.equal(saved.dateApplied, '');
+  assert.equal(saved.followupDate, '');
+  assert.equal(isApplication(saved), false);
   const defaults = applicationFormDefaults('2026-12-02', '2026-12-09');
   assert.deepEqual(defaults, {
     status: 'Aplicada',
@@ -25,8 +32,8 @@ test('atalho da análise prepara uma candidatura enviada e contabilizável', () 
     nextAction: 'Acompanhar retorno e fazer follow-up'
   });
   assert.equal(isApplication(defaults), true);
-  assert.match(indexHtml, /id="useAnalysisBtn"[^>]*>Registrar candidatura com este resultado</);
-  assert.match(appSource, /applicationFormDefaults\(appliedToday, addDays\(appliedToday, 7\)\)/);
+  assert.match(indexHtml, /id="useAnalysisBtn"[^>]*>Salvar vaga para aplicar</);
+  assert.match(appSource, /\.\.\.savedJobFormDefaults\(\)/);
 });
 
 test('vaga salva entra no total rastreado, mas não distorce a taxa de candidaturas enviadas', () => {

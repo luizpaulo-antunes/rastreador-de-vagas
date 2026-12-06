@@ -9,7 +9,8 @@ import {
   validateEmailAddress,
   validatePassword
 } from './auth-utils.js?v=18';
-import {applicationFormDefaults, applicationRecords, ensureApplicationDate, isApplication, trackedRecords} from './job-metrics.js?v=19';
+import {applicationFormDefaults, applicationRecords, ensureApplicationDate, isApplication, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=20';
+import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=20';
 import {followupTiming, groupPipelineRecords} from './job-pipeline.js?v=19';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
@@ -53,6 +54,8 @@ const jobDialog = $('#jobDialog');
 const accountDialog = $('#accountDialog');
 const profileDialog = $('#profileDialog');
 const jobForm = $('#jobForm');
+const emailDialog = $('#emailDialog');
+const emailForm = $('#emailForm');
 const cloudConfig = window.JOB_TRACKER_CONFIG || {};
 const cloudEnabled = Boolean(cloudConfig.supabaseUrl && cloudConfig.supabaseAnonKey && !cloudConfig.supabaseUrl.includes('COLE_'));
 const legacyProfileOwnerEmail = String(cloudConfig.legacyProfileOwnerEmail || '').trim().toLowerCase();
@@ -101,6 +104,7 @@ let pendingResumeLibraryState = null;
 let profileSyncPending = false;
 let authoritativeResumeState = null;
 let editingEventId = '';
+let emailJobId = '';
 
 function saveLocalRecords() {
   if (!userStorage.saveRecords(records)) showToast('Não foi possível salvar neste aparelho.');
@@ -544,8 +548,10 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
       field.value = value ?? '';
     }
   }
-  $('#jobDialogTitle').textContent = record ? 'Editar vaga' : 'Nova vaga';
-  $('#deleteJobBtn').hidden = !record;
+  $('#jobDialogTitle').textContent = record?.id ? 'Editar vaga' : 'Nova vaga';
+  $('#deleteJobBtn').hidden = !record?.id;
+  $('#prepareEmailBtn').hidden = !record?.id;
+  updateApplicationDateField();
   renderJobProcess(record);
   if (!jobDialog.open) {
     jobDialog.showModal();
@@ -553,6 +559,13 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
   }
   if (focusHistory) $('#historyTitle').focus();
   else $('#company').focus();
+}
+
+function updateApplicationDateField() {
+  const previous = records.find(item => item.id === $('#id').value);
+  const preparing = ['Vaga salva', 'Avaliando', 'Para aplicar', 'Descartada'].includes($('#status').value);
+  $('#dateApplied').disabled = preparing && !isApplication(previous);
+  if ($('#dateApplied').disabled) $('#dateApplied').value = '';
 }
 
 function recordFromForm() {
@@ -593,7 +606,10 @@ function submitJob(event) {
   }
   if (!logEvent) {
     saveRecord(record);
-    jobDialog.close();
+    if (event.submitter?.id === 'prepareEmailBtn') {
+      openJobForm(record);
+      openJobEmail(record);
+    } else jobDialog.close();
     return;
   }
   const draft = {
@@ -612,6 +628,98 @@ function submitJob(event) {
   }
   saveRecord(result.record, draft.id ? 'Retorno atualizado' : 'Retorno registrado');
   openJobForm(result.record, {focusHistory: true});
+  if (event.submitter?.id === 'prepareEmailBtn') openJobEmail(result.record);
+}
+
+function emailFields() {
+  return {
+    to: $('#emailTo').value.trim(),
+    language: $('#emailLanguage').value,
+    subject: $('#emailSubject').value,
+    body: $('#emailBody').value
+  };
+}
+
+function generateJobEmail() {
+  const record = records.find(item => item.id === emailJobId);
+  if (!record) return;
+  const draft = buildJobEmail({
+    record,
+    profile: activeProfile(),
+    candidateName: activeProfile()?.name || session?.user?.user_metadata?.full_name || '',
+    language: $('#emailLanguage').value
+  });
+  $('#emailSubject').value = draft.subject;
+  $('#emailBody').value = draft.body;
+  updateEmailLinks();
+}
+
+function updateEmailLinks() {
+  const links = jobEmailLinks(emailFields());
+  $('#emailTo').setCustomValidity($('#emailTo').value.trim() && !links ? 'Informe um único e-mail válido.' : '');
+  for (const [id, url] of [['openEmailApp', links?.mailto], ['openGmail', links?.gmail]]) {
+    const link = $(`#${id}`);
+    if (url) link.href = url;
+    else link.removeAttribute('href');
+  }
+}
+
+function openJobEmail(record) {
+  emailJobId = record.id;
+  emailForm.reset();
+  $('#emailJobContext').textContent = `${record.role} · ${record.company}`;
+  $('#emailStatus').textContent = '';
+  $('#emailConfirmation').hidden = isApplication(record) || isTerminal(record);
+  const draft = record.applicationEmail || buildJobEmail({
+    record,
+    profile: activeProfile(),
+    candidateName: activeProfile()?.name || session?.user?.user_metadata?.full_name || ''
+  });
+  $('#emailTo').value = record.contactEmail || draft.to || '';
+  $('#emailLanguage').value = draft.language === 'en' ? 'en' : 'pt-BR';
+  $('#emailSubject').value = draft.subject || '';
+  $('#emailBody').value = draft.body || '';
+  updateEmailLinks();
+  emailDialog.showModal();
+  if ($('#emailTo').value) $('#emailSubject').focus();
+  else $('#emailTo').focus();
+}
+
+function saveJobEmail() {
+  const record = records.find(item => item.id === emailJobId);
+  if (!record) return null;
+  const draft = emailFields();
+  const updated = {...record, contactEmail: draft.to, applicationEmail: draft, updatedAt: new Date().toISOString()};
+  saveRecord(updated, 'Rascunho de e-mail salvo');
+  // Keep the underlying editor aligned so its next save preserves the recipient.
+  $('#contactEmail').value = draft.to;
+  return updated;
+}
+
+function prepareEmailLink(event) {
+  updateEmailLinks();
+  if (!emailForm.reportValidity() || !saveJobEmail()) {
+    event.preventDefault();
+    return;
+  }
+  $('#emailStatus').textContent = 'Revise a mensagem e anexe o currículo. Após enviar, confirme o envio aqui.';
+}
+
+function confirmEmailSent() {
+  const record = records.find(item => item.id === emailJobId);
+  if (!record || isApplication(record) || isTerminal(record)) return;
+  const today = localToday();
+  const updated = {
+    ...record,
+    ...applicationFormDefaults(today, addDays(today, 7)),
+    contactEmail: $('#emailTo').value.trim(),
+    applicationEmail: emailFields(),
+    updatedAt: new Date().toISOString()
+  };
+  if (!emailForm.reportValidity()) return;
+  saveRecord(updated, 'Envio registrado. Follow-up em 7 dias.');
+  emailDialog.close();
+  openJobForm(updated);
 }
 
 function queueMutation(mutation) {
@@ -968,9 +1076,7 @@ function generateCoverLetter() {
   $('#coverLetterText').focus();
 }
 
-async function copyCoverLetter() {
-  const text = $('#coverLetterText').value.trim();
-  if (!text) return;
+async function copyTextToClipboard(text) {
   try {
     if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
     else throw new Error('clipboard_unavailable');
@@ -985,6 +1091,12 @@ async function copyCoverLetter() {
     document.execCommand('copy');
     helper.remove();
   }
+}
+
+async function copyCoverLetter() {
+  const text = $('#coverLetterText').value.trim();
+  if (!text) return;
+  await copyTextToClipboard(text);
   $('#coverLetterStatus').textContent = 'Cover letter copiada para a área de transferência.';
 }
 
@@ -1063,17 +1175,17 @@ function runFitAnalysis(event) {
 function useAnalysisInNewJob() {
   if (!lastAnalysis) return;
   profileDialog.close();
-  openJobForm();
-  $('#role').value = lastAnalysis.title;
-  $('#fit').value = String(lastAnalysis.score);
-  const appliedToday = localToday();
-  for (const [field, value] of Object.entries(applicationFormDefaults(appliedToday, addDays(appliedToday, 7)))) {
-    $(`#${field}`).value = value;
-  }
+  openJobForm({
+    ...savedJobFormDefaults(),
+    role: lastAnalysis.title,
+    fit: String(lastAnalysis.score),
+    contactEmail: emailFromJobDescription(lastAnalysis.description),
+    jobDescription: lastAnalysis.description
+  });
   const strengths = lastAnalysis.matches.map(item => item.label).slice(0, 6).join(', ') || 'não identificados';
   const gaps = lastAnalysis.gaps.map(item => item.label).slice(0, 6).join(', ') || 'nenhuma lacuna explícita';
   $('#notes').value = `Análise local de aderência: ${lastAnalysis.score}%. Pontos fortes: ${strengths}. Lacunas: ${gaps}.`;
-  showToast('Candidatura preparada como Aplicada hoje');
+  showToast('Vaga preparada para aplicar');
 }
 
 function download(name, content, type) {
@@ -1153,6 +1265,9 @@ function switchDataContext(nextSession) {
   profileSyncPending = false;
   authoritativeResumeState = null;
   lastAnalysis = null;
+  emailJobId = '';
+  emailDialog.close();
+  emailForm.reset();
   $('#analysisJobTitle').value = analysisDraft?.title || '';
   $('#analysisJobDescription').value = analysisDraft?.description || '';
   $('#analysisResult').hidden = true;
@@ -1856,6 +1971,22 @@ function setMobileView(view, {scroll = true} = {}) {
 function setupEvents() {
   for (const id of ['newDesktopBtn', 'newMobileBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
   $('#closeJobDialog').addEventListener('click', () => jobDialog.close());
+  $('#status').addEventListener('change', updateApplicationDateField);
+  $('#closeEmailDialog').addEventListener('click', () => emailDialog.close());
+  $('#emailForm').addEventListener('submit', event => {
+    event.preventDefault();
+    if (saveJobEmail()) $('#emailStatus').textContent = 'Rascunho salvo nesta vaga.';
+  });
+  $('#generateJobEmail').addEventListener('click', generateJobEmail);
+  for (const id of ['emailTo', 'emailSubject', 'emailBody']) $(`#${id}`).addEventListener('input', updateEmailLinks);
+  for (const id of ['openEmailApp', 'openGmail']) $(`#${id}`).addEventListener('click', prepareEmailLink);
+  $('#emailResumesBtn').addEventListener('click', openResumeLibrary);
+  $('#copyJobEmail').addEventListener('click', async () => {
+    const draft = emailFields();
+    await copyTextToClipboard(`${draft.subject}\n\n${draft.body}`);
+    $('#emailStatus').textContent = 'Assunto e mensagem copiados.';
+  });
+  $('#confirmEmailSent').addEventListener('click', confirmEmailSent);
   $('#desktopResultsBtn').addEventListener('click', () => {
     const next = $('#searchReport').hidden ? 'insights' : 'pipeline';
     setMobileView(next);

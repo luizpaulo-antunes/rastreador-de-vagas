@@ -46,3 +46,14 @@ export function applicationFormDefaults(today, followupDate) {
     nextAction: 'Acompanhar retorno e fazer follow-up'
   };
 }
+
+export function savedJobFormDefaults() {
+  return {
+    status: 'Para aplicar',
+    response: 'Não se aplica',
+    dateApplied: '',
+    lastInteraction: '',
+    followupDate: '',
+    nextAction: 'Preparar e enviar candidatura'
+  };
+}

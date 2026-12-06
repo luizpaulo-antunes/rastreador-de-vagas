@@ -266,6 +266,13 @@ dialog::backdrop { background: rgba(8, 11, 20, .62); backdrop-filter: blur(3px);
 fieldset { margin: 0 0 26px; padding: 0; border: 0; }
 legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 800; }
 .form-grid { display: grid; gap: 13px; }
+.email-body { display: grid; gap: 16px; }
+.email-context { margin: 0; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.email-body .form-grid > button { align-self: end; }
+.email-body textarea { line-height: 1.55; font-weight: 500; }
+.email-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.email-actions > * { flex: 1 1 220px; text-align: center; text-decoration: none; }
+.email-confirmation { padding-top: 12px; border-top: 1px solid var(--line); }
 .account-section { text-align: center; }
 .account-section h3 { margin: 14px 0 7px; font-size: 19px; }
 .account-section p { margin: 0 auto 18px; color: var(--ink-secondary); font-size: 14px; line-height: 1.5; }
