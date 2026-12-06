@@ -26,8 +26,8 @@ export function isPreparingStatus(status) {
 }
 
 export function isApplication(record) {
-  // Older saved records may carry an explicit submission date under “Vaga salva”.
-  if (isPreparingStatus(record?.status) && record.status !== 'Vaga salva') return false;
+  // Legacy saved or discarded jobs can carry an actual submission date.
+  if (record?.status === 'Para aplicar') return false;
   return hasApplicationStatus(record?.status) || Boolean(validDate(record?.dateApplied));
 }
 
@@ -66,8 +66,13 @@ export function savedJobFormDefaults() {
   };
 }
 
+export function hasPriorSubmission(previous, status) {
+  return previous?.status === status && isApplication(previous) && Boolean(validDate(previous.dateApplied));
+}
+
 export function applicationFormRecord(record, previous, {today, followupDate}) {
-  if (isPreparingStatus(record.status)) {
+  const historicalSubmission = hasPriorSubmission(previous, record.status) && validDate(record.dateApplied);
+  if (isPreparingStatus(record.status) && !historicalSubmission) {
     const saved = {
       ...record,
       ...savedJobFormDefaults(),

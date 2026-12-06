@@ -10,13 +10,13 @@ import {
   validateEmailAddress,
   validatePassword
 } from './auth-utils.js?v=18';
-import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=23';
+import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
 import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=23';
-import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=23';
+import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=24';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
   isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
-} from './job-results.js?v=23';
+} from './job-results.js?v=24';
 import {createUserStorage} from './user-storage.js?v=18';
 import {createResumeService} from './resume-service.js?v=18';
 import {createResumeLibrary} from './resume-library.js?v=18';
@@ -548,8 +548,9 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
 }
 
 function updateApplicationDateField() {
-  const preparing = isPreparingStatus($('#status').value);
-  $('#dateApplied').disabled = preparing;
+  const status = $('#status').value;
+  const previous = records.find(record => record.id === jobForm.elements.namedItem('id').value);
+  $('#dateApplied').disabled = isPreparingStatus(status) && !hasPriorSubmission(previous, status);
   if ($('#dateApplied').disabled) $('#dateApplied').value = '';
 }
 

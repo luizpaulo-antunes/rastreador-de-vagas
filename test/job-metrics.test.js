@@ -150,3 +150,16 @@ test('zero de aderência é uma nota válida e campos vazios ou inválidos ficam
   for (const value of ['', '  ', null, undefined, false, [], 'NaN', -1, Infinity, 101]) assert.equal(fitPercentage(value), null);
   for (const value of [0, '0', '50', 100]) assert.equal(fitPercentage(value), Number(value));
 });
+
+test('editar uma vaga descartada após o envio preserva a data e o histórico do balanço', () => {
+  const dates = {today: '2026-12-06', followupDate: '2026-12-13'};
+  const original = {status: 'Descartada', dateApplied: '2026-12-01', response: 'Resposta negativa', responseDate: '2026-12-02'};
+  const edited = applicationFormRecord({...original, notes: 'Histórico revisado'}, original, dates);
+  assert.equal(isApplication(edited), true);
+  assert.equal(edited.dateApplied, original.dateApplied);
+  assert.equal(edited.responseDate, original.responseDate);
+  assert.equal(edited.response, original.response);
+  const corrected = applicationFormRecord({...edited, status: 'Para aplicar'}, edited, dates);
+  assert.equal(isApplication(corrected), false);
+  assert.equal(corrected.dateApplied, '');
+});

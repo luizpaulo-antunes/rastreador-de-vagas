@@ -1,5 +1,5 @@
-import {isProcessClosed} from './job-results.js?v=23';
-import {isPreparingStatus, isApplication} from './job-metrics.js?v=23';
+import {isProcessClosed} from './job-results.js?v=24';
+import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
 import {dayDiff, localToday, validDate} from './job-dates.js?v=23';
 
 export const PIPELINE_GROUPS = Object.freeze([

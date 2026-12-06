@@ -1,5 +1,5 @@
 import {addDays, validDate} from './job-dates.js?v=23';
-import {isApplication} from './job-metrics.js?v=23';
+import {isApplication} from './job-metrics.js?v=24';
 
 export const INTERVIEW_STAGES = ['Entrevista RH', 'Entrevista técnica', 'Entrevista final'];
 export const PROCESS_STAGES = ['Triagem', ...INTERVIEW_STAGES.slice(0, 2), 'Desafio técnico', 'Entrevista final', 'Oferta recebida'];
