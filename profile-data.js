@@ -1,4 +1,4 @@
-import {careerDuration, skillDuration, yearMentions} from './experience-years.js?v=26';
+import {careerDuration, skillDuration, yearMentions} from './experience-years.js?v=27';
 const LEVELS = {
   expert: {factor: 1, label: 'Forte'},
   strong: {factor: 0.9, label: 'Forte'},
@@ -13,7 +13,7 @@ export const SKILL_CATALOG = [
   {id: 'qa', label: 'QA / Test Automation', group: 'Qualidade', weight: 2, aliases: ['qa automation', 'quality assurance', 'test automation', 'automation engineer', 'qa engineer', 'sdet', 'software engineer in test', 'software development engineer in test', 'test engineer', 'end to end testing', 'e2e testing', 'e2e automation', 'software testing', 'engenheiro de qualidade', 'analista de qualidade', 'analista de testes', 'testes de software', 'automação de testes']},
   {id: 'manual', label: 'Testes manuais, funcionais e exploratórios', group: 'Qualidade', weight: 1, aliases: ['manual testing', 'manual qa', 'manual quality assurance', 'exploratory testing', 'functional testing', 'usability testing', 'testes manuais', 'testes exploratórios', 'testes funcionais', 'testes de usabilidade', 'usabilidade']},
   {id: 'strategy', label: 'Estratégia, smoke, regressão e release', group: 'Qualidade', weight: 1, aliases: ['test strategy', 'test planning', 'test plans', 'test cases', 'test design techniques', 'stlc', 'regression strategy', 'regression testing', 'unit testing', 'smoke testing', 'release readiness', 'go / no-go', 'go/no-go', 'defect management', 'flaky test', 'flaky tests', 'test reliability', 'self healing automation', 'estratégia de testes', 'planejamento de testes', 'cenários de testes', 'ciclos de testes', 'testes unitários', 'testes de regressão', 'elaboração de testes', 'execução de testes', 'prontidão de release']},
-  {id: 'leadership', label: 'Liderança de QA', group: 'Qualidade', weight: 1, aliases: ['qa lead', 'test lead', 'qa manager', 'technical leadership', 'lead quality', 'leadership', 'mentor', 'mentoring', 'mentor teammates', 'liderança', 'mentoria']},
+  {id: 'leadership', label: 'Liderança de QA', group: 'Qualidade', weight: 1, aliases: ['qa lead', 'test lead', 'qa manager', 'technical leadership', 'lead quality', 'leadership', 'lead a qa team', 'leading a qa team', 'mentor', 'mentoring', 'mentor teammates', 'liderança', 'mentoria']},
   {id: 'education', label: 'Formação superior em tecnologia', group: 'Formação', weight: 1, aliases: ['ensino superior', 'higher education', 'college degree', 'university degree', 'technology degree', 'ciência da computação', 'ciencia da computacao', 'engenharia de software', 'tecnologia da informação', 'tecnologia da informacao']},
   {id: 'playwright', label: 'Playwright', group: 'Automação', weight: 1.3, aliases: ['playwright']},
   {id: 'typescript', label: 'TypeScript', group: 'Automação', weight: 1, aliases: ['typescript']},
@@ -113,8 +113,14 @@ function containsAlias(text, alias) {
   return sourceTokens.some((_, index) => termTokens.every((token, offset) => sourceTokens[index + offset] === token));
 }
 
-function recommendationFor(score) {
-  if (score === null) return {tone: 'neutral', title: 'Informação insuficiente', text: 'A nota geral exige pelo menos três itens comparáveis e 45% de cobertura. Inclua as seções de requisitos e responsabilidades da vaga.'};
+const MIN_EVALUATED_REQUIREMENTS = 3;
+const MIN_RECOGNIZED_COVERAGE = 45;
+
+function recommendationFor(score, evaluatedRequirementCount) {
+  if (score === null && evaluatedRequirementCount >= MIN_EVALUATED_REQUIREMENTS) {
+    return {tone: 'neutral', title: 'Cobertura limitada', text: `A nota geral exige pelo menos ${MIN_RECOGNIZED_COVERAGE}% de cobertura dos requisitos.`};
+  }
+  if (score === null) return {tone: 'neutral', title: 'Informação insuficiente', text: 'A nota geral exige pelo menos três itens comparáveis. Inclua os requisitos e as responsabilidades da vaga.'};
   if (score >= 80) return {tone: 'success', title: 'Alta aderência — vale aplicar', text: 'Seu histórico cobre a maior parte dos requisitos detectados. Personalize o currículo com as evidências listadas.'};
   if (score >= 65) return {tone: 'accent', title: 'Boa aderência — aplique com currículo adaptado', text: 'Você tem uma base competitiva. Trate as lacunas com honestidade e destaque experiências transferíveis.'};
   if (score >= 50) return {tone: 'warning', title: 'Aderência parcial — avalie o contexto', text: 'A candidatura pode valer a pena, mas há lacunas relevantes. Não declare ferramentas sem experiência comprovada.'};
@@ -134,7 +140,8 @@ const SECTION_HEADINGS = [
   {section: 'required', labels: ['requisitos obrigatorios', 'requisitos', 'qualificacoes obrigatorias', 'qualifications and job requirements', 'qualifications and requirements', 'qualifications and experience', 'job requirements', 'qualifications', 'minimum qualifications', 'must have', 'requirements', 'required qualifications', 'required qualifications and experience', 'required qualifications experience', 'required experience', 'required skills', 'what we are looking for']},
   {section: 'responsibilities', labels: ['responsabilidades', 'principais responsabilidades', 'atividades', 'atribuicoes', 'key responsibilities', 'responsibilities', "what you'll do", 'what you will do']},
   {section: 'skills', labels: ['habilidades', 'competencias', 'perfil comportamental', 'soft skills', 'behavioral skills']},
-  {section: 'ignore', labels: ['what we offer', 'we offer', 'benefits', 'beneficios', 'o que oferecemos', 'perks', 'why youll like working here', 'why you will like working here', 'why join us', 'our benefits', 'compensation and benefits', 'about the company', 'about us', 'sobre a empresa', 'sobre nos', 'easy apply', 'privacy overview', 'privacy policy']},
+  {section: 'general', labels: ['about you', 'about the role', 'job description', 'job overview', 'role overview', 'sobre a vaga', 'sobre o cargo', 'descricao da vaga']},
+  {section: 'ignore', labels: ['what we offer', 'we offer', 'benefits', 'beneficios', 'o que oferecemos', 'perks', 'why youll like working here', 'why you will like working here', 'why join us', 'our benefits', 'compensation and benefits', 'about the company', 'about us', 'sobre a empresa', 'sobre nos', 'easy apply', 'privacy overview', 'privacy policy', 'note to applicants', 'notes to applicants', 'note for applicants', 'application instructions', 'how to apply', 'instrucoes de candidatura', 'orientacoes para candidatura', 'como se candidatar']},
 ];
 
 const REQUIRED_CUES = ['required', 'mandatory', 'must have', 'essential', 'obrigatorio', 'obrigatoria', 'necessario', 'necessaria'];
@@ -144,7 +151,7 @@ function cleanRequirementLine(value) {
   return String(value || '')
     .trim()
     .replace(/^\s*(?:>+|#{1,6})\s*/, '')
-    .replace(/^\s*(?:[-*•▪◦‣✓✔✅☑🔹🔸]+|\d{1,2}[.)](?!\d))\s*/u, '')
+    .replace(/^\s*(?:[-*•●▪◦‣✓✔✅☑🔹🔸]+|\d{1,2}[.)](?!\d))\s*/u, '')
     .replaceAll('**', '')
     .replace(/^\s*[_`]+|[_`]+\s*$/g, '')
     .trim();
@@ -169,32 +176,49 @@ function inferredSectionFor(line, currentSection) {
   return currentSection;
 }
 
-function splitRequirementSentences(line) {
+function splitRequirementParts(line) {
   return line
     .replace(/([.!?;])\s+/g, '$1\n')
+    .replace(/,\s*(?:including|incluindo)\s+(?=\d{1,2}(?:[.,]\d+)?\s*\+?\s*(?:years?|anos?)\b)/gi, '\n')
     .split('\n')
     .map(cleanRequirementLine)
     .filter(part => part.length >= 3);
 }
 
+function requirementLines(description) {
+  const lines = [];
+  const rawLines = String(description || '').replace(/\r\n?|[\u2028\u2029]/g, '\n').split(/\n+|(?=[•●▪◦‣])/u);
+  for (const rawLine of rawLines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const previous = lines.at(-1);
+    if (previous && /^(?:(?:[-*]|\d{1,2}[.)])\s|[•●▪◦‣])/u.test(previous)
+      && !/[.!?;:]$/.test(previous) && /^\p{Ll}/u.test(line) && !sectionHeadingFor(line)) {
+      lines[lines.length - 1] = `${previous} ${line}`;
+    } else {
+      lines.push(line);
+    }
+  }
+  return lines;
+}
+
 function parseRequirementUnits(description) {
   const units = [];
   let section = 'general';
-  const lines = String(description || '').replace(/\r\n?|[\u2028\u2029]/g, '\n').split(/\n+|(?=[•▪◦‣])/u);
 
-  for (const rawLine of lines) {
+  for (const rawLine of requirementLines(description)) {
     const line = cleanRequirementLine(rawLine);
     if (!line) continue;
     const heading = sectionHeadingFor(line);
     if (heading) {
       section = heading.section;
       if (section === 'ignore' || !heading.remainder) continue;
-      for (const text of splitRequirementSentences(heading.remainder)) units.push({text, section});
+      for (const text of splitRequirementParts(heading.remainder)) units.push({text, section});
       continue;
     }
     if (section === 'ignore') continue;
     const lineSection = inferredSectionFor(line, section);
-    for (const text of splitRequirementSentences(line)) units.push({text, section: lineSection});
+    for (const text of splitRequirementParts(line)) units.push({text, section: lineSection});
   }
   const unique = new Map();
   for (const unit of units) {
@@ -335,6 +359,7 @@ export function analyzeJobDescription(description, options = {}) {
   const {skillCatalog, profile} = analysisContextFrom(options);
   const requirementUnits = parseRequirementUnits(description);
   let evaluatedRequirementCount = 0;
+  let unmappedRequiredCount = 0;
   const allSignals = [];
   const scoringCriteria = [];
 
@@ -347,7 +372,10 @@ export function analyzeJobDescription(description, options = {}) {
     const seniority = senioritySignalFor(mentions, profile);
     if (seniority) signals.unshift(seniority);
     const uniqueSignals = displayItemsFrom(signals);
-    if (!uniqueSignals.length) continue;
+    if (!uniqueSignals.length) {
+      if (unit.section === 'required') unmappedRequiredCount++;
+      continue;
+    }
 
     evaluatedRequirementCount++;
     allSignals.push(...uniqueSignals);
@@ -388,9 +416,9 @@ export function analyzeJobDescription(description, options = {}) {
     })
     .filter(item => item.criterionCount > 0);
   const coverage = totalRequirementCount ? evaluatedRequirementCount / totalRequirementCount * 100 : 0;
-  const recognizedCoverage = Math.round(coverage);
-  const coverageLabel = coverage >= 75 ? 'alta' : coverage >= 45 ? 'média' : 'baixa';
-  const overallScore = evaluatedRequirementCount >= 3 && coverageLabel !== 'baixa' ? score : null;
+  const recognizedCoverage = Math.floor(coverage);
+  const coverageLabel = coverage >= 75 ? 'alta' : coverage >= MIN_RECOGNIZED_COVERAGE ? 'média' : 'baixa';
+  const overallScore = evaluatedRequirementCount >= MIN_EVALUATED_REQUIREMENTS && coverage >= MIN_RECOGNIZED_COVERAGE ? score : null;
   return {
     score,
     overallScore,
@@ -398,6 +426,7 @@ export function analyzeJobDescription(description, options = {}) {
     evaluatedRequirementCount,
     totalRequirementCount,
     unmappedRequirementCount,
+    unmappedRequiredCount,
     scoredSignalCount: allSignals.length,
     matches: unique.filter(item => item.factor >= 0.75),
     partials: unique.filter(item => item.factor > 0 && item.factor < 0.75),
@@ -406,7 +435,7 @@ export function analyzeJobDescription(description, options = {}) {
     recognizedCoverage,
     coverageLabel,
     requiredGapCount: scoringCriteria.filter(item => item.section === 'required' && item.factor === 0).length,
-    recommendation: recommendationFor(overallScore),
+    recommendation: recommendationFor(overallScore, evaluatedRequirementCount),
   };
 }
 

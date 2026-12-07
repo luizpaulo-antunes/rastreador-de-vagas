@@ -1,6 +1,6 @@
 import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=25';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=26';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=27';
 import {importJobFromLink, importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=26';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
@@ -13,7 +13,7 @@ import {
   validatePassword
 } from './auth-utils.js?v=18';
 import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
-import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=26';
+import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=27';
 import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=24';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
@@ -32,7 +32,7 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=26';
+} from './user-profile.js?v=27';
 import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
 const OPTIONS = {
@@ -1227,7 +1227,10 @@ function runFitAnalysis(event) {
   $('#analysisScore').setAttribute('aria-label', result.overallScore === null ? 'Aderência indeterminada' : `Aderência calculada: ${scoreLabel}`);
   $('#analysisTitle').textContent = result.recommendation.title;
   const coverage = `${result.evaluatedRequirementCount} de ${result.totalRequirementCount} itens da vaga puderam ser comparados com o perfil.`;
-  const unmapped = result.unmappedRequirementCount ? ` ${result.unmappedRequirementCount} não ${result.unmappedRequirementCount === 1 ? 'foi mapeado' : 'foram mapeados'} automaticamente e não ${result.unmappedRequirementCount === 1 ? 'entrou' : 'entraram'} na nota.` : '';
+  const requiredPending = result.unmappedRequiredCount
+    ? `, incluindo ${result.unmappedRequiredCount} ${result.unmappedRequiredCount === 1 ? 'obrigatório' : 'obrigatórios'}` : '';
+  const unmapped = result.unmappedRequirementCount
+    ? ` ${result.unmappedRequirementCount} ${result.unmappedRequirementCount === 1 ? 'item ficou' : 'itens ficaram'} sem comparação automática${requiredPending}.` : '';
   const confidence = `Cobertura automática ${result.coverageLabel} (${result.recognizedCoverage}%).`;
   $('#analysisSummary').textContent = `${result.recommendation.text} ${coverage}${unmapped} ${confidence}`;
   const scoreCard = $('#analysisScoreCard');

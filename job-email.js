@@ -1,5 +1,5 @@
 import {buildCoverLetter} from './cover-letter.js?v=18';
-import {analyzeJobDescription} from './profile-data.js?v=26';
+import {analyzeJobDescription} from './profile-data.js?v=27';
 
 // Only prefill an unambiguous address. Multiple contacts need a user choice.
 export function emailFromJobDescription(description = '') {

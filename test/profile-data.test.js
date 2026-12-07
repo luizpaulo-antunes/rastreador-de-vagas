@@ -189,6 +189,38 @@ Manage your preferences.
   assert.deepEqual(result.scoreBreakdown.map(item => item.section), ['required', 'responsibilities', 'preferred']);
 });
 
+test('conta os requisitos da vaga, com bullets quebrados e mínimos distintos de experiência', () => {
+  const result = analyze(`
+**Note to Applicants:**
+- Submit an English CV.
+- Record a short introductory video.
+- References may be requested later.
+- Complete all fields in the application.
+
+About You
+You keep the delivery team informed about testing.
+
+Responsibilities
+● Validate web pages on both
+
+physical devices and BrowserStack
+● Build pipelines and write test plans.
+
+Requirements
+● 6+ years in software QA, including 3+ years on Adobe Experience Manager.
+● 2+ years leading a QA team.
+● Playwright experience.
+`);
+  assert.equal(result.totalRequirementCount, 7);
+  assert.equal(result.evaluatedRequirementCount, 4);
+  assert.equal(result.unmappedRequiredCount, 1);
+  assert.ok(Number.isInteger(result.overallScore));
+  assert.equal(result.matches.find(item => item.id === 'seniority')?.label, 'Senioridade (6+ anos)');
+  const skills = [...result.matches, ...result.partials, ...result.gaps];
+  assert.equal(skills.find(item => item.id === 'leadership')?.label, 'Liderança de QA (2+ anos)');
+  assert.ok(!skills.some(item => item.id === 'english'));
+});
+
 test('normaliza variações de escrita e agrupa ferramentas equivalentes por família', () => {
   const result = analyze(`
 Qualifications and Job Requirements:
@@ -289,6 +321,7 @@ test('requisitos repetidos e cobertura insuficiente não produzem uma nota geral
   assert.equal(partial.overallScore, null);
   assert.equal(partial.evaluatedRequirementCount, 3);
   assert.equal(partial.recommendation.tone, 'neutral');
+  assert.equal(partial.recommendation.title, 'Cobertura limitada');
   const complete = analyze(mapped.join('\n'));
   assert.equal(complete.overallScore, complete.score);
   assert.ok(complete.overallScore > 0);
