@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body data-mobile-view="pipeline">
   <div class="app-shell">
@@ -402,11 +402,23 @@
       <form id="fitAnalysisForm" class="analysis-form" data-profile-content hidden>
         <div class="section-heading compact-heading">
           <div><p class="eyebrow">ANÁLISE LOCAL</p><h2>Compare com uma vaga</h2></div>
-          <span class="privacy-badge">Não envia dados</span>
+          <span class="privacy-badge">Comparação local</span>
+        </div>
+        <div class="analysis-import">
+          <label for="analysisJobLink">Link público da vaga</label>
+          <input id="analysisJobLink" type="text" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" aria-describedby="analysisImportHelp">
+          <div class="analysis-import-actions">
+            <button class="secondary-button" id="importJobLinkBtn" type="button">Importar link</button>
+            <button class="secondary-button" id="importJobScreenshotsBtn" type="button">Ler prints</button>
+            <input id="jobScreenshots" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple hidden>
+          </div>
+          <p class="analysis-note" id="analysisImportHelp">Links públicos são lidos pelo Jina Reader. Prints são lidos no aparelho, em português e inglês.</p>
+          <p class="analysis-import-status" id="analysisImportStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+          <button class="text-button" id="undoJobImportBtn" type="button" hidden>Desfazer importação</button>
         </div>
         <label>Cargo ou título da vaga<input id="analysisJobTitle" type="text" placeholder="Ex.: Senior QA Automation Engineer" autocomplete="off"></label>
-        <label>Descrição completa da vaga<textarea id="analysisJobDescription" rows="10" required placeholder="Cole aqui responsabilidades e requisitos da vaga…"></textarea></label>
-        <button class="primary-button full" type="submit">Analisar aderência</button>
+        <label>Descrição da vaga<textarea id="analysisJobDescription" rows="8" required placeholder="Importe ou cole as responsabilidades e os requisitos…"></textarea></label>
+        <button class="primary-button full" id="analyzeFitBtn" type="submit">Analisar aderência</button>
         <p class="analysis-note">A pontuação é orientativa: separa cada competência citada, normaliza variações de escrita, agrupa sinônimos de domínio e dá mais peso aos obrigatórios. Usa somente as evidências do perfil abaixo.</p>
       </form>
 
@@ -559,6 +571,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="app.js?v=26"></script>
 </body>
 </html>

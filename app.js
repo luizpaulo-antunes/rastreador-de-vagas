@@ -1,6 +1,7 @@
 import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=25';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=23';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=26';
+import {importJobFromLink, importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=26';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -12,7 +13,7 @@ import {
   validatePassword
 } from './auth-utils.js?v=18';
 import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
-import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=23';
+import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=26';
 import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=24';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
@@ -31,7 +32,7 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=23';
+} from './user-profile.js?v=26';
 import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
 const OPTIONS = {
@@ -93,6 +94,8 @@ let syncInFlight = false;
 let outboxFlush = null;
 let dataScopeVersion = 0;
 let lastAnalysis = null;
+let analysisImport = null;
+let draftBeforeImport = null;
 let resumeLibrary = null;
 let resumeService = null;
 let profileService = null;
@@ -1002,11 +1005,90 @@ function handleResumeLibraryState({loaded, resumes, userId}) {
 
 function openProfileAnalyzer() {
   renderProfileAccess();
-  const draft = analysisDraft || {};
-  if (!$('#analysisJobTitle').value) $('#analysisJobTitle').value = draft.title || '';
-  if (!$('#analysisJobDescription').value) $('#analysisJobDescription').value = draft.description || '';
-  if (!profileDialog.open) profileDialog.showModal();
-  setTimeout(() => (draft.description ? $('#analysisJobDescription') : $('#analysisJobTitle')).focus(), 80);
+  if (!profileDialog.open) {
+    profileDialog.showModal();
+    profileDialog.querySelector('.dialog-body').scrollTop = 0;
+  }
+}
+
+function saveAnalysisDraft() {
+  analysisDraft = {
+    title: $('#analysisJobTitle').value,
+    description: $('#analysisJobDescription').value,
+    link: $('#analysisJobLink').value,
+    company: $('#coverLetterCompany').value,
+  };
+  userStorage.saveAnalysisDraft(analysisDraft);
+}
+
+function fillAnalysisDraft({title = '', description = '', link = '', company = ''} = {}) {
+  $('#analysisJobTitle').value = title;
+  $('#analysisJobDescription').value = description;
+  $('#analysisJobLink').value = link;
+  $('#coverLetterCompany').value = company;
+}
+
+function showImportStatus(message = '', {error = false, busy = false} = {}) {
+  const status = $('#analysisImportStatus');
+  status.dataset.error = String(error);
+  status.textContent = message;
+  for (const id of ['importJobLinkBtn', 'importJobScreenshotsBtn', 'analyzeFitBtn']) {
+    $(`#${id}`).disabled = busy;
+  }
+  $('#undoJobImportBtn').hidden = busy || !draftBeforeImport;
+}
+
+function clearAnalysisImport() {
+  analysisImport?.abort();
+  analysisImport = null;
+  draftBeforeImport = null;
+  showImportStatus();
+}
+
+function invalidateAnalysis() {
+  lastAnalysis = null;
+  $('#analysisResult').hidden = true;
+}
+
+async function fillAnalysisFromImport(files) {
+  if (analysisImport || !profileDialog.open || !session || !activeProfile()) return;
+  const controller = new AbortController();
+  analysisImport = controller;
+  const {signal} = controller;
+  saveAnalysisDraft();
+  const previousDraft = analysisDraft;
+  showImportStatus(files ? 'Preparando a leitura dos prints…' : 'Lendo a página da vaga…', {busy: true});
+  try {
+    const imported = files
+      ? await importJobFromScreenshots(files, {
+        signal,
+        onProgress: (current, total) => showImportStatus(`Lendo print ${current} de ${total}…`, {busy: true}),
+      })
+      : await importJobFromLink(previousDraft.link, {signal});
+    if (signal.aborted) return;
+    if (!profileDialog.open || !activeProfile()) {
+      clearAnalysisImport();
+      return;
+    }
+    draftBeforeImport = previousDraft;
+    fillAnalysisDraft({...imported, link: imported.link || previousDraft.link, title: imported.title || (files ? previousDraft.title : '')});
+    saveAnalysisDraft();
+    invalidateAnalysis();
+    showImportStatus('Vaga preenchida. Revise os campos e toque em “Analisar aderência”.');
+  } catch (error) {
+    if (!signal.aborted) showImportStatus(error.message, {error: true});
+  } finally {
+    if (analysisImport === controller) analysisImport = null;
+  }
+}
+
+function undoAnalysisImport() {
+  if (!draftBeforeImport) return;
+  fillAnalysisDraft(draftBeforeImport);
+  saveAnalysisDraft();
+  invalidateAnalysis();
+  draftBeforeImport = null;
+  showImportStatus('Importação desfeita.');
 }
 
 function analysisItems(items, emptyMessage) {
@@ -1126,9 +1208,10 @@ function readJobAnalysis() {
   const title = $('#analysisJobTitle').value.trim();
   const description = $('#analysisJobDescription').value.trim();
   const result = analyzeJobDescription(description, {profile, title});
-  lastAnalysis = {...result, title, description};
-  analysisDraft = {title, description};
-  userStorage.saveAnalysisDraft(analysisDraft);
+  saveAnalysisDraft();
+  let link = '';
+  try { link = normalizeJobLink(analysisDraft.link); } catch { /* The link is optional for manual analysis. */ }
+  lastAnalysis = {...result, title, description, link, company: analysisDraft.company.trim()};
   return lastAnalysis;
 }
 
@@ -1168,6 +1251,9 @@ function useAnalysisInNewJob() {
   openJobForm({
     ...savedJobFormDefaults(),
     role: lastAnalysis.title,
+    company: lastAnalysis.company,
+    jobLink: lastAnalysis.link,
+    ...(lastAnalysis.link ? {source: isLinkedInJobLink(lastAnalysis.link) ? 'LinkedIn' : 'Site da empresa'} : {}),
     fit: String(lastAnalysis.overallScore ?? ''),
     contactEmail: emailFromJobDescription(lastAnalysis.description),
     jobDescription: lastAnalysis.description
@@ -1258,13 +1344,12 @@ function switchDataContext(nextSession) {
   pendingResumeLibraryState = null;
   profileSyncPending = false;
   authoritativeResumeState = null;
-  lastAnalysis = null;
+  invalidateAnalysis();
+  clearAnalysisImport();
   emailJobId = '';
   emailDialog.close();
   emailForm.reset();
-  $('#analysisJobTitle').value = analysisDraft?.title || '';
-  $('#analysisJobDescription').value = analysisDraft?.description || '';
-  $('#analysisResult').hidden = true;
+  fillAnalysisDraft(analysisDraft);
   if (jobDialog.open) {
     jobDialog.close();
     jobForm.reset();
@@ -1981,17 +2066,33 @@ function setupEvents() {
   $('#profileBtn').addEventListener('click', openProfileAnalyzer);
   $('#profileNavBtn').addEventListener('click', openProfileAnalyzer);
   $('#closeProfileDialog').addEventListener('click', () => profileDialog.close());
+  profileDialog.addEventListener('close', clearAnalysisImport);
   $('#profileSignInBtn').addEventListener('click', () => { profileDialog.close(); if (!accountDialog.open) accountDialog.showModal(); });
   $('#fitAnalysisForm').addEventListener('submit', runFitAnalysis);
+  $('#importJobLinkBtn').addEventListener('click', () => void fillAnalysisFromImport());
+  $('#analysisJobLink').addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    void fillAnalysisFromImport();
+  });
+  $('#importJobScreenshotsBtn').addEventListener('click', () => $('#jobScreenshots').click());
+  $('#jobScreenshots').addEventListener('change', event => {
+    const files = [...event.target.files];
+    event.target.value = '';
+    if (files.length) void fillAnalysisFromImport(files);
+  });
+  $('#undoJobImportBtn').addEventListener('click', undoAnalysisImport);
   $('#useAnalysisBtn').addEventListener('click', useAnalysisInNewJob);
   $('#generateCoverLetterBtn').addEventListener('click', generateCoverLetter);
   $('#copyCoverLetterBtn').addEventListener('click', () => void copyCoverLetter());
   $('#downloadCoverLetterBtn').addEventListener('click', downloadCoverLetter);
   $('#exportCoverLetterPdfBtn').addEventListener('click', exportCoverLetterPdf);
-  for (const id of ['analysisJobTitle', 'analysisJobDescription']) $(`#${id}`).addEventListener('input', () => {
-    analysisDraft = {title: $('#analysisJobTitle').value, description: $('#analysisJobDescription').value};
-    userStorage.saveAnalysisDraft(analysisDraft);
+  for (const id of ['analysisJobTitle', 'analysisJobDescription', 'analysisJobLink']) $(`#${id}`).addEventListener('input', () => {
+    clearAnalysisImport();
+    invalidateAnalysis();
+    saveAnalysisDraft();
   });
+  $('#coverLetterCompany').addEventListener('input', saveAnalysisDraft);
   $('#accountBtn').addEventListener('click', () => accountDialog.showModal());
   $('#closeAccountDialog').addEventListener('click', () => accountDialog.close());
   $('#filterBtn').addEventListener('click', () => {

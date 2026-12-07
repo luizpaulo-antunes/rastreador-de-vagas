@@ -151,6 +151,44 @@ test('headings com markdown e conteúdo na mesma linha são reconhecidos', () =>
   assert.equal(result.evaluatedRequirementCount, 4);
 });
 
+test('reconhece os requisitos em inglês e ignora o rodapé mesmo com perfis já salvos', () => {
+  const existingProfile = {
+    ...candidateProfile,
+    skillCatalog: candidateProfile.skillCatalog.map(skill => ({
+      ...skill,
+      aliases: skill.aliases.filter(alias => !['manual quality assurance', 'test plans', 'defect lifecycle management'].includes(alias)),
+    })),
+  };
+  const description = `
+#### Key Responsibilities:
+• Maintain test plans for web portals. • Investigate user access problems.
+#### Required qualifications & experience:
+• At least senior-level commercial experience (8+ years).
+• Manual Quality Assurance experience for browser-based applications.
+• Understanding of the defect lifecycle management process.
+#### Preferred / Nice-to-Have Qualifications
+• Experience testing REST APIs.
+**We offer*:**
+Remote work.
+Flexible shifts.
+Education reimbursement.
+Career growth.
+Company meetups.
+Competitive compensation.
+Easy Apply
+Full name and email.
+Privacy Overview
+Manage your preferences.
+`;
+  const result = analyze(description, {profile: existingProfile, title: 'Senior QA Engineer'});
+
+  assert.equal(result.totalRequirementCount, 6);
+  assert.equal(result.evaluatedRequirementCount, 5);
+  assert.ok(Number.isInteger(result.overallScore));
+  assert.equal(result.matches.find(item => item.id === 'seniority')?.label, 'Senioridade (8+ anos)');
+  assert.deepEqual(result.scoreBreakdown.map(item => item.section), ['required', 'responsibilities', 'preferred']);
+});
+
 test('normaliza variações de escrita e agrupa ferramentas equivalentes por família', () => {
   const result = analyze(`
 Qualifications and Job Requirements:

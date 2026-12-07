@@ -1,5 +1,5 @@
-import {careerDuration, skillDuration, yearMentions} from './experience-years.js?v=23';
-import {SKILL_CATALOG} from './profile-data.js?v=23';
+import {careerDuration, skillDuration, yearMentions} from './experience-years.js?v=26';
+import {SKILL_CATALOG} from './profile-data.js?v=26';
 
 const ACTION_TERMS = [
   'built', 'created', 'developed', 'designed', 'implemented', 'maintained', 'automated', 'tested', 'validated', 'used', 'worked with',

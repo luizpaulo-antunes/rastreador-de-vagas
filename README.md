@@ -33,6 +33,7 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 - **Para aplicar** fica fora do total de envios. Sem uma data de envio válida, uma vaga marcada **Aplicada** entra no total geral e fica fora dos recortes por período. Editar outros campos preserva essa data como desconhecida.
 - O contador e a agenda mostram todos os follow-ups pendentes com data válida. Os prazos usam dias de calendário no fuso local.
 - A análise exibe e salva a aderência geral ao comparar pelo menos três itens distintos e reconhecer ao menos 45% da descrição. Abaixo desse limite, exibe a cobertura e as evidências por requisito. Uma nota calculada de 0% aparece no cartão da vaga.
+- Em **Aderência**, **Importar link** usa o Jina Reader para preencher a vaga a partir de uma página pública. Se o site pedir login ou bloquear a leitura, use **Ler prints** e selecione as capturas na ordem da descrição. O OCR de português e inglês roda no aparelho e pode precisar de internet para carregar o leitor. Revise os campos preenchidos antes de tocar em **Analisar aderência**.
 - Vagas antigas salvas ou descartadas com data de envio continuam no balanço. Uma entrevista antiga só conta como realizada quando for registrada no histórico.
 - **Baixar CSV** guarda o balanço do período para consulta futura. O backup JSON inclui o histórico detalhado de cada vaga.
 

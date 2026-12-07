@@ -9,6 +9,8 @@ export function yearMentions(text) {
 }
 
 export function careerDuration({before, after}) {
+  if (/\b(?:(?:commercial|professional|relevant|total)\s+experience|experiencia\s+(?:profissional|comercial))\s*\(\s*$/.test(before)
+    && /^\s*\)/.test(after)) return true;
   const experience = /^\s*(?:(?:of\s+)?(?:professional\s+)?experience|de\s+experiencia(?:\s+profissional)?)\b/.exec(after);
   const field = after.slice(experience?.[0].length ?? 0).trimStart();
   if (/^(?:(?:in|as|as an?|em|como|de)\s+)?(?:qa|quality assurance|quality engineering|software testing|software quality|qualidade de software|testes de software|analista de (?:testes|qualidade)|tecnologia da informacao|ti)\b/.test(field)) return true;

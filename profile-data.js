@@ -1,4 +1,4 @@
-import {careerDuration, skillDuration, yearMentions} from './experience-years.js?v=23';
+import {careerDuration, skillDuration, yearMentions} from './experience-years.js?v=26';
 const LEVELS = {
   expert: {factor: 1, label: 'Forte'},
   strong: {factor: 0.9, label: 'Forte'},
@@ -11,8 +11,8 @@ const LEVELS = {
 
 export const SKILL_CATALOG = [
   {id: 'qa', label: 'QA / Test Automation', group: 'Qualidade', weight: 2, aliases: ['qa automation', 'quality assurance', 'test automation', 'automation engineer', 'qa engineer', 'sdet', 'software engineer in test', 'software development engineer in test', 'test engineer', 'end to end testing', 'e2e testing', 'e2e automation', 'software testing', 'engenheiro de qualidade', 'analista de qualidade', 'analista de testes', 'testes de software', 'automação de testes']},
-  {id: 'manual', label: 'Testes manuais, funcionais e exploratórios', group: 'Qualidade', weight: 1, aliases: ['manual testing', 'manual qa', 'exploratory testing', 'functional testing', 'usability testing', 'testes manuais', 'testes exploratórios', 'testes funcionais', 'testes de usabilidade', 'usabilidade']},
-  {id: 'strategy', label: 'Estratégia, smoke, regressão e release', group: 'Qualidade', weight: 1, aliases: ['test strategy', 'test planning', 'regression strategy', 'regression testing', 'unit testing', 'smoke testing', 'release readiness', 'go / no-go', 'go/no-go', 'defect management', 'flaky test', 'flaky tests', 'test reliability', 'self healing automation', 'estratégia de testes', 'planejamento de testes', 'cenários de testes', 'ciclos de testes', 'testes unitários', 'testes de regressão', 'elaboração de testes', 'execução de testes', 'prontidão de release']},
+  {id: 'manual', label: 'Testes manuais, funcionais e exploratórios', group: 'Qualidade', weight: 1, aliases: ['manual testing', 'manual qa', 'manual quality assurance', 'exploratory testing', 'functional testing', 'usability testing', 'testes manuais', 'testes exploratórios', 'testes funcionais', 'testes de usabilidade', 'usabilidade']},
+  {id: 'strategy', label: 'Estratégia, smoke, regressão e release', group: 'Qualidade', weight: 1, aliases: ['test strategy', 'test planning', 'test plans', 'test cases', 'test design techniques', 'stlc', 'regression strategy', 'regression testing', 'unit testing', 'smoke testing', 'release readiness', 'go / no-go', 'go/no-go', 'defect management', 'flaky test', 'flaky tests', 'test reliability', 'self healing automation', 'estratégia de testes', 'planejamento de testes', 'cenários de testes', 'ciclos de testes', 'testes unitários', 'testes de regressão', 'elaboração de testes', 'execução de testes', 'prontidão de release']},
   {id: 'leadership', label: 'Liderança de QA', group: 'Qualidade', weight: 1, aliases: ['qa lead', 'test lead', 'qa manager', 'technical leadership', 'lead quality', 'leadership', 'mentor', 'mentoring', 'mentor teammates', 'liderança', 'mentoria']},
   {id: 'education', label: 'Formação superior em tecnologia', group: 'Formação', weight: 1, aliases: ['ensino superior', 'higher education', 'college degree', 'university degree', 'technology degree', 'ciência da computação', 'ciencia da computacao', 'engenharia de software', 'tecnologia da informação', 'tecnologia da informacao']},
   {id: 'playwright', label: 'Playwright', group: 'Automação', weight: 1.3, aliases: ['playwright']},
@@ -40,7 +40,7 @@ export const SKILL_CATALOG = [
   {id: 'maven', label: 'Maven', group: 'Entrega', weight: 1, aliases: ['maven']},
   {id: 'ruby', label: 'Ruby / HTTParty', group: 'Linguagens', weight: 1, aliases: ['ruby', 'httparty']},
   {id: 'kotlin', label: 'Kotlin / Android', group: 'Linguagens', weight: 1, aliases: ['kotlin', 'jetpack compose', 'android']},
-  {id: 'api', label: 'APIs REST e integrações', group: 'API e contratos', weight: 1.5, aliases: ['api testing', 'api automation', 'application programming interface', 'rest api', 'restful', 'rest APIs', 'backend testing', 'integration testing', 'teste de api', 'testes de api', 'testes de integração', 'validar integrações', 'apis rest', 'integrações', 'sdks de terceiros', 'serviços externos']},
+  {id: 'api', label: 'APIs REST e integrações', group: 'API e contratos', weight: 1.5, aliases: ['api testing', 'api automation', 'validate api', 'validate apis', 'api requests', 'application programming interface', 'rest api', 'restful', 'rest APIs', 'backend testing', 'integration testing', 'teste de api', 'testes de api', 'testes de integração', 'validar integrações', 'apis rest', 'integrações', 'sdks de terceiros', 'serviços externos']},
   {id: 'openapi', label: 'OpenAPI / Swagger', group: 'API e contratos', weight: 1, aliases: ['openapi', 'swagger']},
   {id: 'jsonschema', label: 'JSON Schema / Ajv / contratos', group: 'API e contratos', weight: 1, aliases: ['json schema', 'ajv', 'contract testing', 'contract tests', 'schema validation', 'validação de schema']},
   {id: 'jackson', label: 'Jackson', group: 'API e contratos', weight: 1, aliases: ['jackson']},
@@ -66,18 +66,18 @@ export const SKILL_CATALOG = [
   {id: 'observability', label: 'Logs / Datadog / causa-raiz', group: 'Observabilidade', weight: 1, aliases: ['datadog', 'logs', 'monitoring', 'apm', 'root cause analysis', 'root causes', 'flaky test investigation', 'environment configuration', 'observability', 'observabilidade', 'causa raiz', 'debugging', 'debug', 'análise de logs', 'analise de logs']},
   {id: 'mobileprofiling', label: 'Xcode Instruments / Android Profiler', group: 'Observabilidade', weight: 1, aliases: ['xcode instruments', 'android studio profiler', 'android profiler']},
   {id: 'kibana', label: 'Kibana', group: 'Observabilidade', weight: 1, aliases: ['kibana', 'elastic stack', 'elk']},
-  {id: 'jira', label: 'Jira / bug tracking e rastreabilidade', group: 'Gestão', weight: 1, aliases: ['jira', 'linear', 'youtrack', 'azure devops', 'github issues', 'bugzilla', 'redmine', 'issue tracking', 'issue tracker', 'bug tracking', 'bug tracker', 'bugtracker', 'defect tracking', 'defect management', 'ticket management', 'ticketing system', 'traceability', 'test management', 'rastreabilidade']},
+  {id: 'jira', label: 'Jira / bug tracking e rastreabilidade', group: 'Gestão', weight: 1, aliases: ['jira', 'linear', 'youtrack', 'azure devops', 'github issues', 'bugzilla', 'redmine', 'issue tracking', 'issue tracker', 'bug tracking', 'bug tracker', 'bugtracker', 'defect tracking', 'defect management', 'defect lifecycle management', 'track defects', 'bug reports', 'ticket management', 'ticketing system', 'traceability', 'test management', 'rastreabilidade']},
   {id: 'testrail', label: 'TestRail', group: 'Gestão', weight: 1, aliases: ['testrail']},
-  {id: 'agile', label: 'Agile / Scrum / Kanban', group: 'Gestão', weight: 1, aliases: ['agile', 'scrum', 'kanban', 'metodologias ágeis', 'cerimônias ágeis', 'práticas de desenvolvimento', 'melhoria contínua']},
-  {id: 'collaboration', label: 'Comunicação e colaboração', group: 'Gestão', weight: 1, aliases: ['boa comunicação', 'trabalhar em equipe', 'postura colaborativa', 'compartilhar conhecimento', 'communication skills', 'written communication', 'verbal communication', 'teamwork', 'collaboration', 'collaborate', 'collaborated', 'collaborating']},
-  {id: 'ownership', label: 'Autonomia, investigação e gestão de riscos', group: 'Qualidade', weight: 1, aliases: ['perfil analítico', 'perfil investigativo', 'autonomia', 'autonomous', 'independently', 'independent', 'senso de responsabilidade', 'antecipar problemas', 'atenção aos detalhes', 'proativa', 'proativo', 'identify risks', 'problem solving', 'problem solving skills']},
-  {id: 'sql', label: 'SQL e validação de dados', group: 'Dados', weight: 1, aliases: ['sql', 'database testing', 'data validation', 'validação de dados']},
+  {id: 'agile', label: 'Agile / Scrum / Kanban', group: 'Gestão', weight: 1, aliases: ['agile', 'scrum', 'kanban', 'sprint ceremonies', 'metodologias ágeis', 'cerimônias ágeis', 'práticas de desenvolvimento', 'melhoria contínua']},
+  {id: 'collaboration', label: 'Comunicação e colaboração', group: 'Gestão', weight: 1, aliases: ['boa comunicação', 'trabalhar em equipe', 'postura colaborativa', 'compartilhar conhecimento', 'communication skills', 'written communication', 'verbal communication', 'written and verbal communication', 'teamwork', 'collaboration', 'collaborate', 'collaborated', 'collaborating']},
+  {id: 'ownership', label: 'Autonomia, investigação e gestão de riscos', group: 'Qualidade', weight: 1, aliases: ['perfil analítico', 'perfil investigativo', 'autonomia', 'autonomous', 'autonomously', 'analytical mindset', 'attention to detail', 'independently', 'independent', 'senso de responsabilidade', 'antecipar problemas', 'atenção aos detalhes', 'proativa', 'proativo', 'identify risks', 'problem solving', 'problem solving skills']},
+  {id: 'sql', label: 'SQL e validação de dados', group: 'Dados', weight: 1, aliases: ['sql', 'database testing', 'data validation', 'verify data accuracy', 'validação de dados']},
   {id: 'db2', label: 'DB2', group: 'Dados', weight: 1, aliases: ['db2']},
   {id: 'nosql', label: 'NoSQL', group: 'Dados', weight: 1, aliases: ['nosql', 'no sql']},
   {id: 'redis', label: 'Redis', group: 'Dados', weight: 1, aliases: ['redis']},
   {id: 'oracle', label: 'Oracle', group: 'Dados', weight: 1, aliases: ['oracle']},
   {id: 'auth', label: 'Okta / SSO / tokens', group: 'Segurança', weight: 1, aliases: ['okta', 'sso', 'bearer token', 'api key', 'authentication', 'oauth', 'autenticação']},
-  {id: 'security', label: 'Segurança e dados sensíveis', group: 'Segurança', weight: 1, aliases: ['security testing', 'cybersecurity', 'pii', 'security validation', 'teste de segurança', 'testes de segurança', 'segurança', 'vulnerabilidades']},
+  {id: 'security', label: 'Segurança e dados sensíveis', group: 'Segurança', weight: 1, aliases: ['security testing', 'security vulnerability', 'security vulnerabilities', 'cybersecurity', 'pii', 'security validation', 'teste de segurança', 'testes de segurança', 'segurança', 'vulnerabilidades']},
   {id: 'mobilesecurity', label: 'OWASP Mobile / SAST / DAST', group: 'Segurança', weight: 1, aliases: ['owasp mobile', 'mobile top 10', 'sast', 'dast']},
   {id: 'accessibility', label: 'Acessibilidade / WCAG', group: 'Qualidade', weight: 1, aliases: ['accessibility testing', 'acessibilidade', 'wcag']},
   {id: 'ai', label: 'Testes de IA, LLM, RAG e agentes', group: 'IA', weight: 1.2, aliases: ['ai testing', 'llm testing', 'agentic ai', 'agentic testing', 'agentic workflow', 'agentic workflows', 'ai agent', 'ai agents', 'autonomous agent', 'autonomous agents', 'qa agent', 'qa agents', 'self healing automation', 'ai first testing', 'ai powered applications', 'llm outputs', 'agent behavior', 'non deterministic workflows', 'large language model', 'llm', 'rag', 'mcp', 'inteligência artificial']},
@@ -114,7 +114,7 @@ function containsAlias(text, alias) {
 }
 
 function recommendationFor(score) {
-  if (score === null) return {tone: 'neutral', title: 'Informação insuficiente', text: 'Há poucos requisitos comparáveis para estimar a aderência geral.'};
+  if (score === null) return {tone: 'neutral', title: 'Informação insuficiente', text: 'A nota geral exige pelo menos três itens comparáveis e 45% de cobertura. Inclua as seções de requisitos e responsabilidades da vaga.'};
   if (score >= 80) return {tone: 'success', title: 'Alta aderência — vale aplicar', text: 'Seu histórico cobre a maior parte dos requisitos detectados. Personalize o currículo com as evidências listadas.'};
   if (score >= 65) return {tone: 'accent', title: 'Boa aderência — aplique com currículo adaptado', text: 'Você tem uma base competitiva. Trate as lacunas com honestidade e destaque experiências transferíveis.'};
   if (score >= 50) return {tone: 'warning', title: 'Aderência parcial — avalie o contexto', text: 'A candidatura pode valer a pena, mas há lacunas relevantes. Não declare ferramentas sem experiência comprovada.'};
@@ -130,11 +130,11 @@ const SECTION_WEIGHTS = {
 };
 
 const SECTION_HEADINGS = [
-  {section: 'preferred', labels: ['requisitos desejaveis', 'diferenciais', 'qualificacoes desejaveis', 'nice to have', 'preferred qualifications', 'preferred skills']},
-  {section: 'required', labels: ['requisitos obrigatorios', 'requisitos', 'qualificacoes obrigatorias', 'qualifications and job requirements', 'qualifications and requirements', 'job requirements', 'qualifications', 'minimum qualifications', 'must have', 'requirements', 'required qualifications', 'required skills', 'what we are looking for']},
+  {section: 'preferred', labels: ['requisitos desejaveis', 'diferenciais', 'qualificacoes desejaveis', 'nice to have', 'nice to have qualifications', 'preferred nice to have qualifications', 'preferred qualifications', 'preferred experience', 'preferred skills']},
+  {section: 'required', labels: ['requisitos obrigatorios', 'requisitos', 'qualificacoes obrigatorias', 'qualifications and job requirements', 'qualifications and requirements', 'qualifications and experience', 'job requirements', 'qualifications', 'minimum qualifications', 'must have', 'requirements', 'required qualifications', 'required qualifications and experience', 'required qualifications experience', 'required experience', 'required skills', 'what we are looking for']},
   {section: 'responsibilities', labels: ['responsabilidades', 'principais responsabilidades', 'atividades', 'atribuicoes', 'key responsibilities', 'responsibilities', "what you'll do", 'what you will do']},
   {section: 'skills', labels: ['habilidades', 'competencias', 'perfil comportamental', 'soft skills', 'behavioral skills']},
-  {section: 'ignore', labels: ['what we offer', 'benefits', 'perks', 'why youll like working here', 'why you will like working here', 'why join us', 'our benefits', 'compensation and benefits']},
+  {section: 'ignore', labels: ['what we offer', 'we offer', 'benefits', 'beneficios', 'o que oferecemos', 'perks', 'why youll like working here', 'why you will like working here', 'why join us', 'our benefits', 'compensation and benefits', 'about the company', 'about us', 'sobre a empresa', 'sobre nos', 'easy apply', 'privacy overview', 'privacy policy']},
 ];
 
 const REQUIRED_CUES = ['required', 'mandatory', 'must have', 'essential', 'obrigatorio', 'obrigatoria', 'necessario', 'necessaria'];
@@ -152,7 +152,7 @@ function cleanRequirementLine(value) {
 
 function sectionHeadingFor(line) {
   const separator = line.search(/[:：]/u);
-  const candidate = matchText(separator >= 0 ? line.slice(0, separator) : line);
+  const candidate = matchText((separator >= 0 ? line.slice(0, separator) : line).replaceAll('&', ' and '));
   const heading = SECTION_HEADINGS.find(item => item.labels.some(label => matchText(label) === candidate));
   if (!heading) return null;
   return {
@@ -180,7 +180,7 @@ function splitRequirementSentences(line) {
 function parseRequirementUnits(description) {
   const units = [];
   let section = 'general';
-  const lines = String(description || '').replace(/\r\n?/g, '\n').split(/\n+/);
+  const lines = String(description || '').replace(/\r\n?|[\u2028\u2029]/g, '\n').split(/\n+|(?=[•▪◦‣])/u);
 
   for (const rawLine of lines) {
     const line = cleanRequirementLine(rawLine);
@@ -303,7 +303,12 @@ function analysisContextFrom(options) {
   if (['resume-text', 'resume-library'].includes(profile?.source)
     && Number(profile.schemaVersion) >= 1
     && Array.isArray(profile.skillCatalog)) {
-    return {skillCatalog: profile.skillCatalog, profile};
+    const currentAliases = new Map(SKILL_CATALOG.map(skill => [skill.id, skill.aliases]));
+    const skillCatalog = profile.skillCatalog.map(skill => ({
+      ...skill,
+      aliases: [...new Set([...(Array.isArray(skill.aliases) ? skill.aliases : []), ...(currentAliases.get(skill.id) || [])])],
+    }));
+    return {skillCatalog, profile};
   }
   return {skillCatalog: [], profile: null};
 }
