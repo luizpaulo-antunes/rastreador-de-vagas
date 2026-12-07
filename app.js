@@ -1,7 +1,7 @@
 import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=25';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=27';
-import {importJobFromLink, importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=26';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=28';
+import {importJobFromLink, importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=28';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -13,7 +13,7 @@ import {
   validatePassword
 } from './auth-utils.js?v=18';
 import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
-import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=27';
+import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=28';
 import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=24';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
@@ -32,7 +32,7 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=27';
+} from './user-profile.js?v=28';
 import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
 const OPTIONS = {
@@ -1221,10 +1221,11 @@ function runFitAnalysis(event) {
   if (!result) return;
 
   $('#analysisResult').hidden = false;
-  const scoreLabel = result.overallScore === null ? '—' : `${result.overallScore}%`;
-  $('#analysisScore').style.setProperty('--score', `${result.overallScore ?? 0}%`);
+  const displayedScore = result.overallScore ?? result.partialScore;
+  const scoreLabel = displayedScore === null ? '—' : `${displayedScore}%`;
+  $('#analysisScore').style.setProperty('--score', `${displayedScore ?? 0}%`);
   $('#analysisScore').dataset.score = scoreLabel;
-  $('#analysisScore').setAttribute('aria-label', result.overallScore === null ? 'Aderência indeterminada' : `Aderência calculada: ${scoreLabel}`);
+  $('#analysisScore').setAttribute('aria-label', displayedScore === null ? 'Sem nota' : `${result.partialScore !== null ? 'Nota parcial' : 'Aderência geral'} de ${scoreLabel}`);
   $('#analysisTitle').textContent = result.recommendation.title;
   const coverage = `${result.evaluatedRequirementCount} de ${result.totalRequirementCount} itens da vaga puderam ser comparados com o perfil.`;
   const requiredPending = result.unmappedRequiredCount
@@ -1233,6 +1234,13 @@ function runFitAnalysis(event) {
     ? ` ${result.unmappedRequirementCount} ${result.unmappedRequirementCount === 1 ? 'item ficou' : 'itens ficaram'} sem comparação automática${requiredPending}.` : '';
   const confidence = `Cobertura automática ${result.coverageLabel} (${result.recognizedCoverage}%).`;
   $('#analysisSummary').textContent = `${result.recommendation.text} ${coverage}${unmapped} ${confidence}`;
+  $('#analysisUnmapped').hidden = !result.unmappedItems.length;
+  $('#analysisUnmapped').open = false;
+  $('#analysisUnmapped ul').replaceChildren(...result.unmappedItems.map(text => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    return li;
+  }));
   const scoreCard = $('#analysisScoreCard');
   scoreCard.classList.remove('success', 'accent', 'warning', 'danger', 'neutral');
   scoreCard.classList.add(result.recommendation.tone);
@@ -1263,9 +1271,9 @@ function useAnalysisInNewJob() {
   });
   const strengths = lastAnalysis.matches.map(item => item.label).slice(0, 6).join(', ') || 'não identificados';
   const gaps = lastAnalysis.gaps.map(item => item.label).slice(0, 6).join(', ') || 'nenhuma lacuna explícita';
-  const assessment = lastAnalysis.overallScore === null
-    ? `Aderência indeterminada (${lastAnalysis.evaluatedRequirementCount} de ${lastAnalysis.totalRequirementCount} itens comparados)`
-    : `Análise local de aderência: ${lastAnalysis.overallScore}%`;
+  const assessment = lastAnalysis.overallScore !== null
+    ? `Análise local de aderência: ${lastAnalysis.overallScore}%`
+    : `${lastAnalysis.partialScore === null ? 'Sem nota geral' : `Aderência parcial de ${lastAnalysis.partialScore}%`} (${lastAnalysis.evaluatedRequirementCount} de ${lastAnalysis.totalRequirementCount} itens comparados)`;
   $('#notes').value = `${assessment}. Pontos fortes: ${strengths}. Lacunas: ${gaps}.`;
   showToast('Vaga preparada para aplicar');
 }

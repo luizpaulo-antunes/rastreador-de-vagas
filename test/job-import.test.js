@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {importJobFromLink, importJobFromScreenshots, normalizeJobLink} from '../job-import.js';
+import {importJobFromLink, importJobFromScreenshots, normalizeJobLink, selectJobPosting} from '../job-import.js';
 
 test('importa texto de um link público sem enviar credenciais e preserva o identificador da vaga', async () => {
   const link = 'https://careers.example.com/job?gh_jid=123&utm_source=linkedin#details';
@@ -8,6 +8,7 @@ test('importa texto de um link público sem enviar credenciais e preserva o iden
     async fetchPage(url, options) {
       assert.equal(url, 'https://r.jina.ai/https://careers.example.com/job?gh_jid=123');
       assert.equal(options.credentials, 'omit');
+      assert.equal(options.headers['X-Respond-With'], 'html+content');
       return Response.json({data: {
         title: 'Senior QA Engineer - Careers at Example',
         content: '![Logo](https://example.com/logo.png)\n\nRequirements:\n- Develop test plans and maintain an automated regression suite.\n- Verify REST APIs using Postman.',
@@ -20,6 +21,21 @@ test('importa texto de um link público sem enviar credenciais e preserva o iden
   assert.equal(result.link, 'https://careers.example.com/job?gh_jid=123');
   assert.match(result.description, /^Requirements:\n- Develop/);
   assert.equal(normalizeJobLink('https://www.linkedin.com/jobs/search/?currentJobId=42&trk=feed'), 'https://www.linkedin.com/jobs/view/42/');
+});
+
+test('seleciona a vaga do endereço em blocos JSON-LD mistos, sem depender do domínio', () => {
+  const first = {'@type': ['Thing', 'https://schema.org/JobPosting'], title: 'Test Lead', url: '/openings/42'};
+  const second = {'@type': 'JobPosting', title: 'Designer', url: '/openings/99'};
+  const blocks = ['{invalid', JSON.stringify({'@graph': [{'@type': 'WebSite'}, {mainEntity: [first, second]}]}), JSON.stringify(first)];
+  assert.deepEqual(selectJobPosting(blocks, 'https://unknown.example/openings/42?source=board'), first);
+  assert.throws(() => selectJobPosting(blocks, 'https://unknown.example/openings'), /várias vagas/);
+  assert.equal(selectJobPosting(['{}'], 'https://unknown.example/openings/42'), undefined);
+});
+
+test('um desafio de acesso com status 200 não vira descrição de vaga', async () => {
+  await assert.rejects(importJobFromLink('https://unknown.example/careers/42', {
+    fetchPage: () => Response.json({data: {title: 'Careers', content: 'Please verify you are human before we can continue. This site checks the security of your connection.'}}),
+  }), /Ler prints/);
 });
 
 test('bloqueio, login e links privados mantêm o caminho de importação por prints', async () => {

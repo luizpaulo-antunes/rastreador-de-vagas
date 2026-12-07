@@ -3,6 +3,7 @@ const OCR_ASSETS = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/';
 const OCR_INTEGRITY = 'sha384-r1ru3tcf6FhnCFR4B7pIFG+BhFF9LlFtz/P1y4pblWn3AGs9y3lBx5SKLNf4+rED';
 const PUBLIC_LINK_ERROR = 'Informe o link público da vaga, começando com https:// ou http://.';
 const UNREADABLE_LINK = 'Não consegui ler a descrição pelo link. Se a vaga exigir login ou bloquear a leitura, use “Ler prints”.';
+const MULTIPLE_POSTINGS = 'Este link contém várias vagas. Abra a vaga desejada e importe o link individual.';
 const READER_RATE_LIMIT = 'O leitor de links atingiu o limite de consultas. Tente novamente em instantes ou use “Ler prints”.';
 const UNREADABLE_SCREENSHOTS = 'Não consegui ler os prints. Tente imagens nítidas, com o texto da vaga visível.';
 const MAX_DESCRIPTION_LENGTH = 30000;
@@ -56,11 +57,82 @@ function linkedInJobFields(pageTitle) {
   return {title, company: ''};
 }
 
+function htmlFragment(html) {
+  // A template keeps remote markup inert, including scripts and resource URLs.
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content;
+}
+
+function postingText(value) {
+  if (Array.isArray(value)) return value.map(postingText).filter(Boolean).join('\n');
+  if (value && typeof value === 'object') return postingText(value.description || value.name);
+  if (typeof value !== 'string') return '';
+  if (!/[<&]/.test(value)) return value.trim();
+  const fragment = htmlFragment(value);
+  fragment.querySelectorAll('script,style,template,iframe,form,[hidden]').forEach(node => node.remove());
+  for (const br of fragment.querySelectorAll('br')) br.replaceWith('\n');
+  for (const node of fragment.querySelectorAll('h1,h2,h3,h4,h5,h6,p,div,ul,ol,li,tr,section')) {
+    const heading = /^H([1-6])$/.exec(node.tagName);
+    const prefix = heading ? '#'.repeat(Number(heading[1])) + ' ' : node.tagName === 'LI' ? '- ' : '';
+    node.before('\n' + prefix);
+    node.after('\n');
+  }
+  return fragment.textContent.replace(/\u00a0/g, ' ').replace(/^-\s*\n\s*(?=\S)/gm, '- ').trim();
+}
+
+function collectPostings(node, postings) {
+  if (Array.isArray(node)) {
+    node.forEach(item => collectPostings(item, postings));
+  } else if (node && typeof node === 'object') {
+    if ([node['@type']].flat().some(type => /^(?:https?:\/\/schema\.org\/)?JobPosting$/i.test(type))) {
+      postings.push(node);
+    } else {
+      Object.values(node).forEach(child => collectPostings(child, postings));
+    }
+  }
+}
+
+export function selectJobPosting(scripts, link) {
+  const postings = [];
+  for (const script of scripts) {
+    try { collectPostings(JSON.parse(script), postings); } catch { /* Other blocks can still be usable. */ }
+  }
+  const unique = [...new Map(postings.map(job => [JSON.stringify([job.title, job.description, job.url, job.identifier]), job])).values()];
+  if (unique.length <= 1) return unique[0];
+  const matches = unique.filter(item => {
+    const href = item.url || item['@id'];
+    if (typeof href !== 'string' || href.startsWith('#')) return false;
+    try {
+      const target = new URL(normalizeJobLink(new URL(href, link).href));
+      const current = new URL(link);
+      return target.origin === current.origin && target.pathname.replace(/\/$/, '') === current.pathname.replace(/\/$/, '')
+        && (!target.search || target.search === current.search);
+    } catch { return false; }
+  });
+  if (matches.length !== 1) throw new Error(MULTIPLE_POSTINGS);
+  return matches[0];
+}
+
+function structuredJob(data, link) {
+  if (!data?.html || typeof document === 'undefined') return null;
+  const scripts = htmlFragment(data.html).querySelectorAll('script[type="application/ld+json" i]');
+  const job = selectJobPosting([...scripts].map(script => script.textContent), link);
+  if (!job) return null;
+  const parts = [postingText(job.description)];
+  for (const [field, heading] of Object.entries({responsibilities: 'Responsabilidades', qualifications: 'Requisitos', experienceRequirements: 'Requisitos de experiência', educationRequirements: 'Formação exigida', skills: 'Habilidades'})) {
+    const detail = postingText(job[field]);
+    if (detail && !parts[0].includes(detail)) parts.push('## ' + heading + '\n' + detail);
+  }
+  return {title: postingText(job.title), company: postingText(job.hiringOrganization?.name || job.hiringOrganization), description: parts.join('\n\n').trim()};
+}
+
 export async function importJobFromLink(value, {fetchPage = fetch, signal} = {}) {
   const link = normalizeJobLink(value);
   const isLinkedIn = isLinkedInJobLink(link) && new URL(link).hostname !== 'lnkd.in';
   const headers = {Accept: 'application/json'};
   if (isLinkedIn) headers['X-Target-Selector'] = '.show-more-less-html__markup';
+  else headers['X-Respond-With'] = 'html+content';
   try {
     const response = await fetchPage(READER_URL + link, {
       headers,
@@ -72,10 +144,20 @@ export async function importJobFromLink(value, {fetchPage = fetch, signal} = {})
     if (!response.ok) throw new Error(UNREADABLE_LINK);
 
     const {data} = await response.json();
-    const description = cleanJobText(data?.content);
     const pageTitle = String(data?.title || '').trim();
-    if (data?.httpStatus >= 400 || description.length < 80
+    if (data?.httpStatus >= 400
       || /^(?:(?:sign in|log in|login|entrar|cadastre-se)\b|authwall|access denied|attention required|just a moment|page not found|página não encontrada|verify you are human|linkedin login)/i.test(pageTitle)) {
+      throw new Error(UNREADABLE_LINK);
+    }
+    const posting = structuredJob(data, link);
+    const structuredDescription = cleanJobText(posting?.description);
+    const readableText = cleanJobText(data?.content);
+    const teaser = structuredDescription.length < 250 && readableText.length > structuredDescription.length * 2
+      && /(?:responsibilit|responsabilidad|requisit|qualifica|requirements|what you)/i.test(readableText);
+    const useStructured = structuredDescription.length >= 24 && !teaser;
+    const description = useStructured ? structuredDescription : readableText;
+    if (!useStructured && (description.length < 80
+      || (description.length < 1500 && /(?:verify (?:that )?you are human|checking your browser|enable javascript and cookies to continue|faça login para (?:ver|visualizar) (?:a|esta) vaga|sign in to (?:see|view) (?:this|the) job)/i.test(description)))) {
       throw new Error(UNREADABLE_LINK);
     }
     const siteName = String(data?.metadata?.['og:site_name'] || '').trim();
@@ -86,9 +168,9 @@ export async function importJobFromLink(value, {fetchPage = fetch, signal} = {})
       title: suffix ? pageTitle.slice(0, -suffix.length) : pageTitle,
       company: siteName.replace(/^(?:careers at|carreiras na|carreiras no)\s+/i, ''),
     };
-    return {title: title.slice(0, 180), description: description.slice(0, MAX_DESCRIPTION_LENGTH), company: company.slice(0, 120), link};
+    return {title: (posting?.title || title).slice(0, 180), description: description.slice(0, MAX_DESCRIPTION_LENGTH), company: (posting?.company || company).slice(0, 120), link};
   } catch (error) {
-    if (signal?.aborted || error.message === UNREADABLE_LINK || error.message === READER_RATE_LIMIT) throw error;
+    if (signal?.aborted || [UNREADABLE_LINK, READER_RATE_LIMIT, MULTIPLE_POSTINGS].includes(error.message)) throw error;
     throw new Error(globalThis.navigator?.onLine === false ? 'Conecte-se à internet para importar um link.' : UNREADABLE_LINK);
   }
 }

@@ -278,9 +278,11 @@ Experiência com APIs REST.
   assert.ok(first.gaps.some(item => item.id === 'seniority'));
 });
 
-test('menos de três itens avaliáveis mantém recomendação de informação insuficiente', () => {
+test('uma única competência mostra a comparação individual sem nota', () => {
   const result = analyze('Experiência com Selenium.');
-  assert.equal(result.recommendation.title, 'Informação insuficiente');
+  assert.equal(result.recommendation.title, 'Comparação disponível por competência');
+  assert.equal(result.overallScore, null);
+  assert.equal(result.partialScore, null);
 });
 
 test('catálogo público é apenas taxonomia neutra e análise exige perfil de currículo', () => {
@@ -298,7 +300,7 @@ Experiência com Docker.
 `);
   assert.equal(result.score, 0);
   assert.equal(result.evaluatedRequirementCount, 0);
-  assert.equal(result.recommendation.title, 'Informação insuficiente');
+  assert.equal(result.recommendation.title, 'Nenhum critério comparável');
 
   const legacyResult = analyzeJobDescription('Experiência com Selenium.', {
     profile: {
@@ -321,8 +323,54 @@ test('requisitos repetidos e cobertura insuficiente não produzem uma nota geral
   assert.equal(partial.overallScore, null);
   assert.equal(partial.evaluatedRequirementCount, 3);
   assert.equal(partial.recommendation.tone, 'neutral');
-  assert.equal(partial.recommendation.title, 'Cobertura limitada');
+  assert.equal(partial.recommendation.title, 'Nota parcial dos critérios comparados');
+  assert.equal(partial.partialScore, partial.score);
+  assert.deepEqual(partial.unmappedItems, unknown);
   const complete = analyze(mapped.join('\n'));
   assert.equal(complete.overallScore, complete.score);
+  assert.equal(complete.partialScore, null);
   assert.ok(complete.overallScore > 0);
+});
+
+test('três competências independentes produzem a mesma nota em lista ou em uma frase', () => {
+  const prose = analyze('Conhecimentos em Selenium, Playwright e Docker.');
+  const list = analyze('Selenium\nPlaywright\nDocker');
+  assert.ok(Number.isInteger(prose.overallScore));
+  assert.equal(prose.overallScore, list.overallScore);
+  assert.equal(analyze('Selenium\nProficiency with Selenium\nSelenium experience', {title: 'Senior'}).overallScore, null);
+});
+
+test('seções aninhadas preservam requisitos desconhecidos e excluem conteúdo institucional', () => {
+  const body = `## Requirements and skills
+### Laboratório
+- Playwright
+- Selenium
+- Ferramenta proprietária de calibração.
+## Responsibilities and assignments
+- Validar dados com SQL.
+## Additional information
+### Escritórios
+- Docker.
+## Nossas unidades
+### Primeiro campus
+- Kotlin.
+- Python.`;
+  const result = analyze(body);
+  assert.equal(result.totalRequirementCount, 4);
+  assert.equal(result.evaluatedRequirementCount, 3);
+  assert.deepEqual(result.unmappedItems, ['Ferramenta proprietária de calibração.']);
+  assert.equal(result.unmappedRequiredCount, 1);
+  assert.equal(result.recognizedCoverage, 75);
+});
+
+test('uma vaga sem nenhum título de seção conhecido preserva também os requisitos não mapeados', () => {
+  const result = analyze('## No primeiro mês\nJava e Selenium.\n## Na bancada\nSQL.\nCertificado Alfa.', {title: 'Senior Engineer'});
+  assert.equal(result.totalRequirementCount, 3);
+  assert.equal(result.evaluatedRequirementCount, 2);
+  assert.ok(Number.isInteger(result.overallScore));
+  assert.deepEqual(result.unmappedItems, ['Certificado Alfa.']);
+  const unknown = analyze('Certificado Alfa.\nOperar a prensa.', {title: 'Senior Engineer'});
+  assert.equal(unknown.partialScore, null);
+  assert.equal(unknown.overallScore, null);
+  assert.equal(unknown.scoredSignalCount, 0);
 });

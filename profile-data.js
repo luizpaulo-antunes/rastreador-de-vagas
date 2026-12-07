@@ -113,14 +113,17 @@ function containsAlias(text, alias) {
   return sourceTokens.some((_, index) => termTokens.every((token, offset) => sourceTokens[index + offset] === token));
 }
 
-const MIN_EVALUATED_REQUIREMENTS = 3;
+const MIN_DISTINCT_CRITERIA = 3;
 const MIN_RECOGNIZED_COVERAGE = 45;
 
-function recommendationFor(score, evaluatedRequirementCount) {
-  if (score === null && evaluatedRequirementCount >= MIN_EVALUATED_REQUIREMENTS) {
-    return {tone: 'neutral', title: 'Cobertura limitada', text: `A nota geral exige pelo menos ${MIN_RECOGNIZED_COVERAGE}% de cobertura dos requisitos.`};
+function recommendationFor(score, partialScore, evaluatedCount, totalCount) {
+  if (partialScore !== null) {
+    return {tone: 'neutral', title: 'Nota parcial dos critérios comparados', text: 'Revise os itens sem comparação automática antes de decidir.'};
   }
-  if (score === null) return {tone: 'neutral', title: 'Informação insuficiente', text: 'A nota geral exige pelo menos três itens comparáveis. Inclua os requisitos e as responsabilidades da vaga.'};
+  if (score === null && totalCount) return evaluatedCount
+    ? {tone: 'neutral', title: 'Comparação disponível por competência', text: 'As evidências aparecem abaixo. Há poucas competências distintas para resumir a vaga em uma nota.'}
+    : {tone: 'neutral', title: 'Nenhum critério comparável', text: 'A análise leu a descrição e não reconheceu competências que consiga comparar com o perfil.'};
+  if (score === null) return {tone: 'neutral', title: 'Descrição sem critérios', text: 'Inclua as atividades ou os requisitos da vaga para compará-los com o perfil.'};
   if (score >= 80) return {tone: 'success', title: 'Alta aderência — vale aplicar', text: 'Seu histórico cobre a maior parte dos requisitos detectados. Personalize o currículo com as evidências listadas.'};
   if (score >= 65) return {tone: 'accent', title: 'Boa aderência — aplique com currículo adaptado', text: 'Você tem uma base competitiva. Trate as lacunas com honestidade e destaque experiências transferíveis.'};
   if (score >= 50) return {tone: 'warning', title: 'Aderência parcial — avalie o contexto', text: 'A candidatura pode valer a pena, mas há lacunas relevantes. Não declare ferramentas sem experiência comprovada.'};
@@ -146,6 +149,9 @@ const SECTION_HEADINGS = [
 
 const REQUIRED_CUES = ['required', 'mandatory', 'must have', 'essential', 'obrigatorio', 'obrigatoria', 'necessario', 'necessaria'];
 const PREFERRED_CUES = ['preferred', 'nice to have', 'bonus', 'plus', 'desejavel', 'diferencial'];
+const HEADING_SECTIONS = new Map(SECTION_HEADINGS.flatMap(({section, labels}) => labels.map(label => [matchText(label), section])));
+const APPLICANT_CUE = /\b(?:you (?:will|must|have|bring|are)|you['’]ll|your (?:experience|role)|voc[eê] (?:vai|tem|deve)|candidat[oa]|precisa|dever[aá]|experi[eê]ncia (?:em|com)|experience (?:in|with)|required|must|necess[aá]ri[oa]|obrigat[oó]ri[oa])\b/i;
+const DUTY_VERB = /^(?:build|implement|develop|design|create|maintain|validate|lead|deliver|own|support|plan|manage|test|construir|desenvolver|implementar|executar|testar|validar|gerenciar|planejar|liderar)\b/i;
 
 function cleanRequirementLine(value) {
   return String(value || '')
@@ -157,13 +163,22 @@ function cleanRequirementLine(value) {
     .trim();
 }
 
-function sectionHeadingFor(line) {
+function sectionHeadingFor(line, marked = false) {
   const separator = line.search(/[:：]/u);
   const candidate = matchText((separator >= 0 ? line.slice(0, separator) : line).replaceAll('&', ' and '));
-  const heading = SECTION_HEADINGS.find(item => item.labels.some(label => matchText(label) === candidate));
-  if (!heading) return null;
+  let section = HEADING_SECTIONS.get(candidate);
+  // Publishers combine labels in either order (e.g. "Skills and requirements").
+  // Restrict patterns to short heading phrases so a duty mentioning requirements stays a duty.
+  if (!section && candidate.split(' ').length <= 9 && (marked || separator >= 0 || !/[.!?;]$/.test(line))) {
+    if (/^(?:(?:requisitos?|qualifica\w*|skills?) )?(?:diferencia\w*|desejav\w*|preferred|optional|good to have|nice to have)\b/.test(candidate)) section = 'preferred';
+    else if (/^(?:(?:main|key|core|principais) )?(?:responsibilit\w*|responsabilidade\w*|atribuico\w*|duties|what youll (?:do|be doing))\b/.test(candidate)) section = 'responsibilities';
+    else if (/^(?:(?:minimum|basic|essential|technical|core|principais|outros) )?(?:requirements?|qualifications?|requisitos?|qualificacoes|what you(?:ll)? bring|formacao exigida)\b/.test(candidate)
+      || /^(?:skills?|experience) (?:and|e) (?:qualifications?|requirements?)\b/.test(candidate)) section = 'required';
+    else if (/^(?:beneficios|benefits|perks|additional information|informacoes adicionais|process stages|etapas do processo|application process|privacy|politica de privacidade|quem somos|about (?:our|the) company)\b/.test(candidate)) section = 'ignore';
+  }
+  if (!section) return null;
   return {
-    section: heading.section,
+    section,
     remainder: separator >= 0 ? cleanRequirementLine(line.slice(separator + 1)) : '',
   };
 }
@@ -203,28 +218,49 @@ function requirementLines(description) {
 }
 
 function parseRequirementUnits(description) {
-  const units = [];
-  let section = 'general';
-
+  const blocks = [];
+  const parents = [];
+  let block = {section: 'general', lines: [], heading: ''};
+  blocks.push(block);
   for (const rawLine of requirementLines(description)) {
     const line = cleanRequirementLine(rawLine);
     if (!line) continue;
-    const heading = sectionHeadingFor(line);
-    if (heading) {
-      section = heading.section;
-      if (section === 'ignore' || !heading.remainder) continue;
-      for (const text of splitRequirementParts(heading.remainder)) units.push({text, section});
-      continue;
+    const depth = rawLine.match(/^\s*(#{1,6})\s+/)?.[1].length;
+    const bullet = /^\s*(?:[-*]\s|[•●▪◦‣]|\d+[.)]\s)/u.test(rawLine);
+    const heading = !bullet && sectionHeadingFor(line, Boolean(depth));
+    if (depth || heading) {
+      const level = depth || 6;
+      while (parents.length && parents.at(-1).level >= level) parents.pop();
+      block = {section: heading?.section || parents.at(-1)?.section || 'general', lines: [], heading: line};
+      parents.push({level, section: block.section});
+      blocks.push(block);
+      if (heading?.remainder) block.lines.push({text: heading.remainder, bullet});
+    } else {
+      block.lines.push({text: line, bullet});
     }
-    if (section === 'ignore') continue;
-    const lineSection = inferredSectionFor(line, section);
-    for (const text of splitRequirementParts(line)) units.push({text, section: lineSection});
   }
   const unique = new Map();
-  for (const unit of units) {
-    const key = normalize(unit.text).replace(/[.!?;]+$/, '').trim();
-    const prior = unique.get(key);
-    if (!prior || SECTION_WEIGHTS[unit.section] > SECTION_WEIGHTS[prior.section]) unique.set(key, unit);
+  const hasCriteriaSections = blocks.some(({section, lines}) => !['general', 'ignore'].includes(section) && lines.length);
+  let afterAdministrativeSection = false;
+  for (const {section, lines, heading} of blocks) {
+    if (section === 'ignore') {
+      afterAdministrativeSection = true;
+      continue;
+    }
+    if (section !== 'general') afterAdministrativeSection = false;
+    const criteriaList = !afterAdministrativeSection || lines.some(({text}) => APPLICANT_CUE.test(text) || DUTY_VERB.test(text));
+    for (const {text, bullet} of lines) {
+      // With explicit criteria, introductory company prose is context. Keep lists and
+      // candidate-directed requirements outside those sections, independent of the skill catalog.
+      if (hasCriteriaSections && section === 'general' && !(bullet && criteriaList)
+        && !APPLICANT_CUE.test(text) && !DUTY_VERB.test(text) && !/^about you$/i.test(heading)) continue;
+      const lineSection = inferredSectionFor(text, section);
+      for (const part of splitRequirementParts(text)) {
+        const key = normalize(part).replace(/[.!?;]+$/, '').trim();
+        const prior = unique.get(key);
+        if (!prior || SECTION_WEIGHTS[lineSection] > SECTION_WEIGHTS[prior.section]) unique.set(key, {text: part, section: lineSection});
+      }
+    }
   }
   return [...unique.values()];
 }
@@ -360,6 +396,7 @@ export function analyzeJobDescription(description, options = {}) {
   const requirementUnits = parseRequirementUnits(description);
   let evaluatedRequirementCount = 0;
   let unmappedRequiredCount = 0;
+  const unmappedItems = [];
   const allSignals = [];
   const scoringCriteria = [];
 
@@ -373,6 +410,7 @@ export function analyzeJobDescription(description, options = {}) {
     if (seniority) signals.unshift(seniority);
     const uniqueSignals = displayItemsFrom(signals);
     if (!uniqueSignals.length) {
+      unmappedItems.push(unit.text);
       if (unit.section === 'required') unmappedRequiredCount++;
       continue;
     }
@@ -386,9 +424,10 @@ export function analyzeJobDescription(description, options = {}) {
     })));
   }
 
+  const bodyCriterionCount = new Set(allSignals.map(item => item.id)).size;
   const hasDescriptionSeniority = allSignals.some(item => item.id === 'seniority');
   const titleSeniority = !hasDescriptionSeniority ? senioritySignalForTitle(options.title, profile) : null;
-  if (titleSeniority) {
+  if (titleSeniority && evaluatedRequirementCount > 0) {
     allSignals.push(titleSeniority);
     scoringCriteria.push({section: 'required', factor: titleSeniority.factor, weight: SECTION_WEIGHTS.required * titleSeniority.weight});
   }
@@ -418,15 +457,19 @@ export function analyzeJobDescription(description, options = {}) {
   const coverage = totalRequirementCount ? evaluatedRequirementCount / totalRequirementCount * 100 : 0;
   const recognizedCoverage = Math.floor(coverage);
   const coverageLabel = coverage >= 75 ? 'alta' : coverage >= MIN_RECOGNIZED_COVERAGE ? 'média' : 'baixa';
-  const overallScore = evaluatedRequirementCount >= MIN_EVALUATED_REQUIREMENTS && coverage >= MIN_RECOGNIZED_COVERAGE ? score : null;
+  const enoughCriteria = bodyCriterionCount >= MIN_DISTINCT_CRITERIA;
+  const overallScore = enoughCriteria && coverage >= MIN_RECOGNIZED_COVERAGE ? score : null;
+  const partialScore = enoughCriteria && overallScore === null ? score : null;
   return {
     score,
     overallScore,
+    partialScore,
     detectedCount: evaluatedRequirementCount,
     evaluatedRequirementCount,
     totalRequirementCount,
     unmappedRequirementCount,
     unmappedRequiredCount,
+    unmappedItems,
     scoredSignalCount: allSignals.length,
     matches: unique.filter(item => item.factor >= 0.75),
     partials: unique.filter(item => item.factor > 0 && item.factor < 0.75),
@@ -435,7 +478,7 @@ export function analyzeJobDescription(description, options = {}) {
     recognizedCoverage,
     coverageLabel,
     requiredGapCount: scoringCriteria.filter(item => item.section === 'required' && item.factor === 0).length,
-    recommendation: recommendationFor(overallScore, evaluatedRequirementCount),
+    recommendation: recommendationFor(overallScore, partialScore, evaluatedRequirementCount, totalRequirementCount),
   };
 }
 
