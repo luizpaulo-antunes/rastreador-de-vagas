@@ -29,7 +29,8 @@ Esta versão é uma PWA: abre no navegador, pode ser instalada na tela inicial e
 ## Histórico e balanço da busca
 
 - Em uma vaga aplicada, **Registrar retorno** guarda cada evento e atualiza o status do processo. Convite e entrevista realizada são registros distintos. Confirmações de recebimento ficam fora da taxa de retorno.
-- **Resultados** mostra candidaturas enviadas, empresas únicas, currículos enviados (um por candidatura, mesmo quando a versão é desconhecida), funil, rejeições por etapa e motivo e comparações por origem e currículo. O filtro recorta pela data de envio e considera todos os retornos já registrados para as candidaturas do período.
+- **Resultados** mostra convites de recrutadores, candidaturas enviadas, empresas únicas, currículos enviados, funil e retornos. O período usa a data encontrada para convites e a data de envio para candidaturas.
+- No cadastro, **Quem iniciou o contato?** permite registrar um convite mesmo antes de aplicar. A opção automática usa a origem **Recruiter/Headhunter** ou uma indicação explícita de abordagem no detalhe da origem. A escolha explícita tem prioridade. Propostas de contratação continuam no funil por etapa do processo.
 - **Para aplicar** fica fora do total de envios. Sem uma data de envio válida, uma vaga marcada **Aplicada** entra no total geral e fica fora dos recortes por período. Editar outros campos preserva essa data como desconhecida.
 - O contador e a agenda mostram todos os follow-ups pendentes com data válida. Os prazos usam dias de calendário no fuso local.
 - A análise exibe e salva a aderência geral ao reconhecer pelo menos três itens distintos e ao menos 45% dos requisitos considerados. Instruções de candidatura e benefícios ficam fora da análise. O resultado indica quantos itens obrigatórios ficaram sem comparação automática. Uma nota calculada de 0% aparece no cartão da vaga.

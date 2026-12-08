@@ -199,6 +199,20 @@ export function resumeVersionLabel(value) {
   return !version || version === 'Não enviado' ? UNSPECIFIED_RESUME : version;
 }
 
+export function hasRecruiterInvitation(record) {
+  if (record?.contactInitiative) return record.contactInitiative === 'recruiter';
+  const detail = String(record?.sourceDetail || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  // Old records capture the channel and an optional description. Only use
+  // directional language here: a chat, an interview or a reply can follow an application.
+  if (/^(?:eu )?me candidatei\b|\b(?:apos (?:a |minha )?candidatura|after (?:i applied|my application))\b/.test(detail)) return false;
+  const invitation = /^(?:recebi (?:um |uma )?)?(?:convite|abordagem|contato) (?:diret[oa] )?(?:de|do|da) (?:uma? )?(?:recrutadora?|headhunter)\b/;
+  const recruiterOutreach = /^(?:o |a )?(?:recrutadora?|headhunter) (?:me (?:chamou|convidou|procurou|abordou)|entrou em contato comigo)\b/;
+  const englishOutreach = /^(?:the |a )?recruiter (?:reached out to me|contacted me)\b/;
+  if (invitation.test(detail) || recruiterOutreach.test(detail) || englishOutreach.test(detail)) return true;
+  const advertisementOrReply = /\b(?:postagem|publicacao|anuncio|post|job board|resposta|retorno|respondeu)\b/;
+  return record?.source === 'Recruiter/Headhunter' && !advertisementOrReply.test(detail);
+}
+
 export function summarizeSearch(records, {today, from = '', to = ''}) {
   const companies = new Set();
   const sources = new Map();
@@ -207,14 +221,17 @@ export function summarizeSearch(records, {today, from = '', to = ''}) {
   const counts = Object.fromEntries(REPORT_COUNTS.map(([key]) => [key, 0]));
   const stageCounts = Object.fromEntries(PROCESS_STAGES.map(stage => [stage, 0]));
   let applications = 0;
+  let recruiterInvites = 0;
   let replies = 0;
   let withResumeVersion = 0;
   let undated = 0;
+  const inPeriod = date => (!from || (date && date >= from)) && (!to || (date && date <= to));
   for (const record of records) {
+    if (hasRecruiterInvitation(record) && inPeriod(validDate(record.dateFound))) recruiterInvites++;
     if (!isApplication(record)) continue;
     const date = validDate(record.dateApplied);
     if (!date) undated++;
-    if ((from && (!date || date < from)) || (to && (!date || date > to))) continue;
+    if (!inPeriod(date)) continue;
     applications++;
     const company = String(record.company || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
     if (company) companies.add(company);
@@ -237,7 +254,7 @@ export function summarizeSearch(records, {today, from = '', to = ''}) {
   }
   const ranked = groups => [...groups.values()].sort((a, b) => b.applications - a.applications || a.label.localeCompare(b.label, 'pt-BR'));
   return {
-    applications, companies: companies.size, sentResumes: applications, withResumeVersion, undated, replies, counts, stageCounts,
+    applications, recruiterInvites, companies: companies.size, sentResumes: applications, withResumeVersion, undated, replies, counts, stageCounts,
     sources: ranked(sources), resumes: ranked(resumes),
     rejections: [...rejectionGroups.values()].sort((a, b) => b.count - a.count || a.stage.localeCompare(b.stage, 'pt-BR'))
   };

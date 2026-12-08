@@ -1,4 +1,4 @@
-import {isProcessClosed} from './job-results.js?v=24';
+import {isProcessClosed} from './job-results.js?v=29';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
 import {dayDiff, localToday, validDate} from './job-dates.js?v=23';
 

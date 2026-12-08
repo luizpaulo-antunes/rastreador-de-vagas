@@ -151,3 +151,34 @@ test('balanço reconcilia estados legados, envios sem data e as duas bordas do p
     assert.equal(groups.reduce((sum, group) => sum + group.applications, 0), period.applications);
   }
 });
+
+test('convites são contados uma vez por vaga, antes do envio e independentemente do funil', () => {
+  const saved = {status: 'Para aplicar', dateFound: '2026-11-30', contactInitiative: 'recruiter'};
+  const applied = {...initial, dateFound: '2026-12-01', source: 'Recruiter/Headhunter', contactInitiative: 'recruiter'};
+  const offered = log(applied, 'advance', '2026-12-10', {stage: 'Oferta recebida'});
+  const records = [saved, offered, {...initial, status: 'Entrevista RH'}];
+  const all = summarizeSearch(records, {today});
+  assert.equal(all.recruiterInvites, 2);
+  assert.equal(all.applications, 2);
+  assert.equal(all.counts.offers, 1);
+  const november = summarizeSearch(records, {today, from: '2026-11-30', to: '2026-11-30'});
+  assert.equal(november.recruiterInvites, 1);
+  assert.equal(november.applications, 0);
+  assert.equal(november.counts.offers, 0);
+  assert.equal(summarizeSearch(records, {today, from: '2026-12-02'}).recruiterInvites, 0);
+  assert.equal(summarizeSearch([{...offered, contactInitiative: 'candidate'}], {today}).recruiterInvites, 0);
+});
+
+test('reconhece origem de recrutamento e contato explícito sem transformar entrevistas ou anúncios em convites', () => {
+  const records = [
+    {source: 'Recruiter/Headhunter'},
+    {source: 'LinkedIn', sourceDetail: 'Recebi um convite da recrutadora pelo LinkedIn'},
+    {source: 'Outro', sourceDetail: 'A recrutadora me chamou para a seleção'},
+    {source: 'LinkedIn', sourceDetail: 'Mensagem no chat'},
+    {source: 'Recruiter/Headhunter', sourceDetail: 'Publicação de uma oportunidade'},
+    {source: 'LinkedIn', sourceDetail: 'Recrutador me chamou após minha candidatura'},
+    {status: 'Entrevista RH', response: 'Resposta positiva'}
+  ];
+  assert.deepEqual(records.map(record => summarizeSearch([record], {today}).recruiterInvites), [1, 1, 1, 0, 0, 0, 0]);
+  assert.equal(summarizeSearch(records, {today, to: today}).recruiterInvites, 0);
+});

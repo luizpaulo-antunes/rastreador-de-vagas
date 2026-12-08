@@ -1,4 +1,4 @@
-import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=25';
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=29';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=28';
 import {importJobFromLink, importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=28';
@@ -14,11 +14,11 @@ import {
 } from './auth-utils.js?v=18';
 import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
 import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=28';
-import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=24';
+import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=29';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
-  isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
-} from './job-results.js?v=24';
+  hasRecruiterInvitation, isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
+} from './job-results.js?v=29';
 import {createUserStorage} from './user-storage.js?v=25';
 import {createResumeService} from './resume-service.js?v=18';
 import {createResumeLibrary} from './resume-library.js?v=18';
@@ -353,7 +353,7 @@ function funnelEntries(report) {
     ['Candidaturas enviadas', applications],
     ['Vagas que avançaram', counts.advances],
     ['Vagas com entrevista realizada', counts.interviews],
-    ['Ofertas recebidas', counts.offers],
+    ['Propostas de contratação recebidas', counts.offers],
     ['Contratações', counts.hires]
   ];
 }
@@ -371,20 +371,22 @@ function renderSearchReport() {
   const invalid = range.from && range.to && range.from > range.to;
   const report = summarizeSearch(records, range);
   $('#clearReportDates').hidden = !filtered;
-  $('#reportData').hidden = Boolean(invalid || !report.applications);
+  const empty = !report.applications && !report.recruiterInvites;
+  $('#reportData').hidden = Boolean(invalid || empty);
   $('#downloadReportBtn').disabled = $('#reportData').hidden;
   $('#reportMessage').textContent = invalid ? 'A data inicial deve vir antes da data final.'
-    : !report.applications ? (filtered ? 'Nenhuma candidatura com data nesse período.' : 'Os resultados aparecem depois do primeiro envio registrado.')
-    : filtered ? 'Resultados atuais das candidaturas enviadas no período selecionado.' : '';
+    : empty ? (filtered ? 'Nenhum convite ou candidatura nesse período.' : 'Registre um convite ou uma candidatura para ver o balanço.')
+    : filtered ? 'Convites usam a data em que a vaga foi encontrada. Candidaturas usam a data de envio.' : '';
   if (report.undated) {
     $('#reportMessage').textContent += ` ${report.undated} ${report.undated === 1 ? 'candidatura sem data' : 'candidaturas sem data'} ${filtered ? 'fora deste recorte.' : 'no total.'}`;
   }
   if ($('#reportData').hidden) return;
   $('#reportMetrics').innerHTML = [
     ['Candidaturas enviadas', report.applications, ''],
+    ['Convites de recrutadores', report.recruiterInvites, 'Pela data em que a vaga foi encontrada'],
     ['Empresas únicas', report.companies, 'Pelo nome cadastrado'],
     ['Currículos enviados', report.sentResumes, `${report.withResumeVersion} com versão registrada`],
-    ['Taxa de retorno', `${percent(report.replies, report.applications)}%`, `${report.replies} de ${report.applications} candidaturas`]
+    ['Taxa de retorno', report.applications ? `${percent(report.replies, report.applications)}%` : '—', `${report.replies} de ${report.applications} candidaturas`]
   ].map(([label, value, detail], index) => `<article class="metric ${index ? '' : 'metric-primary'}"><span>${label}</span><strong>${value}</strong>${detail ? `<small>${detail}</small>` : ''}</article>`).join('');
   $('#reportFunnel').innerHTML = funnelEntries(report).map(([label, count]) => {
     const rate = percent(count, report.applications);
@@ -406,9 +408,10 @@ function downloadSearchReport() {
   const range = reportRange();
   const report = summarizeSearch(records, range);
   const rows = [
-    ['Balanço da busca', 'Candidaturas enviadas no período'],
+    ['Balanço da busca', 'Convites e candidaturas no período'],
     ['De', range.from || 'Sem limite'], ['Até', range.to || 'Sem limite'],
     ['Calculado em', range.today], ['Empresas únicas', report.companies],
+    ['Convites de recrutadores (pela data encontrada)', report.recruiterInvites],
     ['Currículos enviados', report.sentResumes], ['Envios com versão registrada', report.withResumeVersion],
     ['Candidaturas com retorno', report.replies], ['Taxa de retorno (%)', percent(report.replies, report.applications)],
     ['Candidaturas sem data', report.undated], [],
@@ -1294,9 +1297,15 @@ function exportBackup() {
 }
 
 function exportCsv() {
-  const columns = [['company','Empresa'],['role','Vaga'],['jobLink','Link'],['source','Origem'],['sourceDetail','Detalhe da origem'],['contact','Contato'],['contactEmail','E-mail'],['dateFound','Data encontrada'],['dateApplied','Data candidatura'],['status','Status'],['response','Resposta'],['responseDate','Data resposta'],['lastInteraction','Última interação'],['followupDate','Próximo follow-up'],['priority','Prioridade'],['fit','Aderência (%)'],['arrangement','Modalidade/Fuso'],['contract','Contrato'],['salary','Salário'],['currency','Moeda'],['resumeUsed','Currículo'],['nextAction','Próxima ação'],['notes','Observações']];
+  const columns = [['company','Empresa'],['role','Vaga'],['jobLink','Link'],['source','Origem'],['sourceDetail','Detalhe da origem'],['contact','Contato'],['contactEmail','E-mail'],['dateFound','Data encontrada'],['dateApplied','Data candidatura'],['status','Status'],['response','Resposta'],['responseDate','Data resposta'],['lastInteraction','Última interação'],['followupDate','Próximo follow-up'],['priority','Prioridade'],['fit','Aderência (%)'],['arrangement','Modalidade/Fuso'],['contract','Contrato'],['salary','Salário'],['currency','Moeda'],['resumeUsed','Currículo'],['nextAction','Próxima ação'],['notes','Observações'],['contactInitiative','Convite de recrutador']];
   const cell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  const lines = [columns.map(([, label]) => cell(label)).join(';'), ...records.map(record => columns.map(([key]) => cell(key === 'resumeUsed' ? resumeVersionLabel(record[key]) : record[key])).join(';'))];
+  const lines = [columns.map(([, label]) => cell(label)).join(';')];
+  for (const record of records) {
+    const row = {...record, resumeUsed: resumeVersionLabel(record.resumeUsed)};
+    row.contactInitiative = record.contactInitiative === 'candidate' ? 'Não' : '';
+    if (hasRecruiterInvitation(record)) row.contactInitiative = 'Sim';
+    lines.push(columns.map(([key]) => cell(row[key])).join(';'));
+  }
   download(`candidaturas-${localToday()}.csv`, `\ufeff${lines.join('\r\n')}`, 'text/csv;charset=utf-8');
 }
 
