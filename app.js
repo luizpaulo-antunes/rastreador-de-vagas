@@ -1,4 +1,4 @@
-import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=29';
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=30';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=28';
 import {importJobFromLink, importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=28';
@@ -14,11 +14,11 @@ import {
 } from './auth-utils.js?v=18';
 import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
 import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=28';
-import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=29';
+import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=30';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
   hasRecruiterInvitation, isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
-} from './job-results.js?v=29';
+} from './job-results.js?v=30';
 import {createUserStorage} from './user-storage.js?v=25';
 import {createResumeService} from './resume-service.js?v=18';
 import {createResumeLibrary} from './resume-library.js?v=18';
@@ -397,7 +397,7 @@ function renderSearchReport() {
   $('#reportResponses').innerHTML = REPORT_COUNTS.filter(([key]) => report.counts[key] || key === 'waiting' || key === 'overdue')
     .map(([key, label]) => `<div><dt>${label}</dt><dd>${report.counts[key]}</dd></div>`).join('');
   $('#reportRejectionSection').hidden = !report.rejections.length;
-  $('#reportRejections').innerHTML = report.rejections.map(({stage, reason, count}) => `<li><span><strong>${escapeHtml(stage)}</strong><small>${escapeHtml(reason)}</small></span><strong>${count}</strong></li>`).join('');
+  $('#reportRejections').innerHTML = report.rejections.map(({stage, count}) => `<div><dt>${escapeHtml(stage)}</dt><dd>${count}</dd></div>`).join('');
   $('#sourceStats').innerHTML = report.sources.map(group => group.label === 'Origem não informada'
     ? `<div class="source-item">${reportGroupCopy(group)}</div>`
     : `<button class="source-item" type="button" data-source-value="${escapeHtml(group.label)}">${reportGroupCopy(group)}</button>`).join('');
@@ -419,8 +419,8 @@ function downloadSearchReport() {
     ...funnelEntries(report).map(([label, count]) => [label, count, percent(count, report.applications)]), [],
     ['Etapa alcançada', 'Vagas'], ...PROCESS_STAGES.map(stage => [stage, report.stageCounts[stage]]), [],
     ['Tipo de retorno', 'Vagas'], ...REPORT_COUNTS.map(([key, label]) => [label, report.counts[key]]), [],
-    ['Etapa da rejeição', 'Motivo', 'Vagas'],
-    ...report.rejections.map(({stage, reason, count}) => [stage, reason, count]), []
+    ['Etapa da rejeição', 'Vagas'],
+    ...report.rejections.map(({stage, count}) => [stage, count]), []
   ];
   for (const [label, groups] of [['Origem', report.sources], ['Versão do currículo', report.resumes]]) {
     rows.push([label, 'Envios', 'Com retorno', 'Com avanço', '% com avanço']);
@@ -473,7 +473,7 @@ function renderJobProcess(record) {
   $('#historyList').innerHTML = events.map(event => {
     const label = EVENT_TYPES[event.type].label;
     const stage = event.type === 'rejected' ? processStageLabel(event.stage) : event.stage;
-    const details = [stage, event.type === 'rejected' ? event.reason || 'Motivo não informado' : ''].filter(Boolean).join(' · ');
+    const details = [stage, event.type === 'rejected' && event.reason].filter(Boolean).join(' · ');
     return `<li><div><time datetime="${event.date}">${formatDate(event.date)}</time><strong>${label}</strong>
       ${details ? `<small>${escapeHtml(details)}</small>` : ''}
       ${event.note ? `<p>${escapeHtml(event.note)}</p>` : ''}</div>

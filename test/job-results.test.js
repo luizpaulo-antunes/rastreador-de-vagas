@@ -40,7 +40,17 @@ test('entrevistas e avanços continuam no funil após rejeição e contam uma ve
   assert.equal(report.stageCounts['Entrevista RH'], 1);
   assert.equal(report.stageCounts['Entrevista técnica'], 1);
   assert.equal(report.stageCounts.Triagem, 0);
-  assert.deepEqual(report.rejections, [{stage: 'Entrevista técnica', reason: 'Senioridade', count: 1}]);
+  assert.deepEqual(report.rejections, [{stage: 'Entrevista técnica', count: 1}]);
+});
+
+test('agrupa rejeições da mesma etapa com motivos diferentes ou sem motivo', () => {
+  const rejected = (stage, reason) => log(initial, 'rejected', '2026-12-10', {stage, reason});
+  const report = summarizeSearch([
+    rejected('Entrevista RH', 'Idioma'), rejected('Entrevista RH', 'Senioridade'), rejected('Entrevista RH'),
+    rejected('Entrevista técnica', 'Idioma')
+  ], {today});
+  assert.deepEqual(report.rejections, [{stage: 'Entrevista RH', count: 3}, {stage: 'Entrevista técnica', count: 1}]);
+  assert.equal(report.counts.rejections, 4);
 });
 
 test('edição corrige o retorno sem duplicar, perder as etapas anteriores ou reabrir a vaga', () => {
@@ -79,7 +89,7 @@ test('relatório agrupa empresas, exclui vagas salvas e recorta pela data do env
   assert.equal(total.sentResumes, 3);
   assert.equal(total.withResumeVersion, 2);
   assert.equal(total.counts.interviews, 0);
-  assert.deepEqual(total.rejections, [{stage: 'Etapa não informada', reason: 'Motivo não informado', count: 1}]);
+  assert.deepEqual(total.rejections, [{stage: 'Etapa não informada', count: 1}]);
   const period = summarizeSearch(records, {today, from: '2026-12-01', to: '2026-12-07'});
   assert.equal(period.applications, 2);
   assert.equal(period.companies, 1);

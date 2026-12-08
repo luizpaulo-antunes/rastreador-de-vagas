@@ -1,4 +1,4 @@
-import {mergeProcessHistory} from './job-results.js?v=29';
+import {mergeProcessHistory} from './job-results.js?v=30';
 
 // A deleted row retains only its identity. Even an offline edit queued before
 // deletion can then distinguish this ID from a job that has never been saved.

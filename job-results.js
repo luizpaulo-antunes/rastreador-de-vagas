@@ -217,7 +217,7 @@ export function summarizeSearch(records, {today, from = '', to = ''}) {
   const companies = new Set();
   const sources = new Map();
   const resumes = new Map();
-  const rejectionGroups = new Map();
+  const rejectionsByStage = new Map();
   const counts = Object.fromEntries(REPORT_COUNTS.map(([key]) => [key, 0]));
   const stageCounts = Object.fromEntries(PROCESS_STAGES.map(stage => [stage, 0]));
   let applications = 0;
@@ -241,11 +241,7 @@ export function summarizeSearch(records, {today, from = '', to = ''}) {
     for (const stage of PROCESS_STAGES) stageCounts[stage] += Number(facts.stages.has(stage));
     if (facts.rejections) {
       const stage = processStageLabel(facts.rejection?.stage);
-      const reason = facts.rejection?.reason || 'Motivo não informado';
-      const key = JSON.stringify([stage, reason]);
-      const group = rejectionGroups.get(key) || {stage, reason, count: 0};
-      group.count++;
-      rejectionGroups.set(key, group);
+      rejectionsByStage.set(stage, (rejectionsByStage.get(stage) || 0) + 1);
     }
     accumulateGroup(sources, String(record.source || '').trim() || 'Origem não informada', facts);
     const version = resumeVersionLabel(record.resumeUsed);
@@ -256,6 +252,7 @@ export function summarizeSearch(records, {today, from = '', to = ''}) {
   return {
     applications, recruiterInvites, companies: companies.size, sentResumes: applications, withResumeVersion, undated, replies, counts, stageCounts,
     sources: ranked(sources), resumes: ranked(resumes),
-    rejections: [...rejectionGroups.values()].sort((a, b) => b.count - a.count || a.stage.localeCompare(b.stage, 'pt-BR'))
+    rejections: Array.from(rejectionsByStage, ([stage, count]) => ({stage, count}))
+      .sort((a, b) => b.count - a.count || a.stage.localeCompare(b.stage, 'pt-BR'))
   };
 }

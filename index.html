@@ -137,8 +137,8 @@
               <p class="report-note">Uma vaga pode ter vários tipos de retorno. Confirmações de recebimento ficam fora da taxa.</p>
             </section>
             <section class="side-card" id="reportRejectionSection" aria-labelledby="reportRejectionTitle" hidden>
-              <h3 id="reportRejectionTitle">Rejeições por etapa e motivo</h3>
-              <ul class="report-list" id="reportRejections"></ul>
+              <h3 id="reportRejectionTitle">Rejeições por etapa</h3>
+              <dl class="report-counts" id="reportRejections"></dl>
             </section>
             <section class="side-card" aria-labelledby="sourcesTitle">
               <h3 id="sourcesTitle">Por origem</h3>
@@ -217,7 +217,7 @@
               <label>Tipo<select id="eventType"></select></label>
               <label>Data<input id="eventDate" type="date"></label>
               <label id="eventStageRow" hidden>Etapa<select id="eventStage"></select></label>
-              <label id="eventReasonRow" hidden>Motivo<select id="eventReason"></select></label>
+              <label id="eventReasonRow" hidden>Motivo (opcional)<select id="eventReason"></select></label>
               <label class="span-2">Observação (opcional)<textarea id="eventNote" rows="2" maxlength="500"></textarea></label>
             </div>
             <p class="form-error" id="eventError" role="alert" hidden></p>
@@ -582,6 +582,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=29"></script>
+  <script type="module" src="app.js?v=30"></script>
 </body>
 </html>
