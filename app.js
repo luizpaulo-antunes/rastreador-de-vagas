@@ -348,9 +348,8 @@ function percent(count, total) {
 }
 
 function funnelEntries(report) {
-  const {applications, counts} = report;
+  const {counts} = report;
   return [
-    ['Candidaturas enviadas', applications],
     ['Vagas que avançaram', counts.advances],
     ['Vagas com entrevista realizada', counts.interviews],
     ['Propostas de contratação recebidas', counts.offers],
@@ -360,48 +359,64 @@ function funnelEntries(report) {
 
 function reportGroupCopy(group) {
   return `<span><strong>${escapeHtml(group.label)}</strong>
-    <small>${group.replies}/${group.applications} com retorno · ${group.advances}/${group.applications} com avanço</small></span>
-    <strong class="report-rate">${percent(group.advances, group.applications)}%<small>avanço</small></strong>`;
+    <small>${group.applications} ${group.applications === 1 ? 'envio' : 'envios'} · ${group.replies} com retorno</small></span>
+    <strong class="report-rate">${group.advances}<small>com avanço</small></strong>`;
 }
 
 function renderSearchReport() {
   if ($('#searchReport').hidden) return;
   const range = reportRange();
   const filtered = Boolean(range.from || range.to);
-  const invalid = range.from && range.to && range.from > range.to;
+  const invalid = Boolean(range.from && range.to && range.from > range.to);
   const report = summarizeSearch(records, range);
   $('#clearReportDates').hidden = !filtered;
+  $('#reportTo').setAttribute('aria-invalid', String(invalid));
+  let period = 'Todo o período';
+  if (range.from && range.to) period = `${formatDate(range.from)} – ${formatDate(range.to)}`;
+  else if (range.from) period = `Desde ${formatDate(range.from)}`;
+  else if (range.to) period = `Até ${formatDate(range.to)}`;
+  $('#reportPeriodLabel').textContent = period;
   const empty = !report.applications && !report.recruiterInvites;
-  $('#reportData').hidden = Boolean(invalid || empty);
-  $('#downloadReportBtn').disabled = $('#reportData').hidden;
-  $('#reportMessage').textContent = invalid ? 'A data inicial deve vir antes da data final.'
-    : empty ? (filtered ? 'Nenhum convite ou candidatura nesse período.' : 'Registre um convite ou uma candidatura para ver o balanço.')
-    : filtered ? 'Convites usam a data em que a vaga foi encontrada. Candidaturas usam a data de envio.' : '';
-  if (report.undated) {
-    $('#reportMessage').textContent += ` ${report.undated} ${report.undated === 1 ? 'candidatura sem data' : 'candidaturas sem data'} ${filtered ? 'fora deste recorte.' : 'no total.'}`;
-  }
+  $('#reportData').hidden = invalid || empty;
+  const messages = [];
+  if (invalid) messages.push('A data final deve ser igual ou posterior à data inicial.');
+  else if (empty) messages.push(filtered ? 'Nenhum convite ou candidatura neste período.' : 'Registre um convite de recrutador ou envie sua primeira candidatura para acompanhar os resultados.');
+  if (!invalid && report.undated) messages.push(`${report.undated} ${report.undated === 1 ? 'candidatura sem data de envio' : 'candidaturas sem data de envio'} ${filtered ? 'fora deste período.' : 'no total.'}`);
+  $('#reportMessage').textContent = messages.join(' ');
   if ($('#reportData').hidden) return;
+  const {applications, companies, replies} = report;
   $('#reportMetrics').innerHTML = [
-    ['Candidaturas enviadas', report.applications, ''],
-    ['Convites de recrutadores', report.recruiterInvites, 'Pela data em que a vaga foi encontrada'],
-    ['Empresas únicas', report.companies, 'Pelo nome cadastrado'],
-    ['Currículos enviados', report.sentResumes, `${report.withResumeVersion} com versão registrada`],
-    ['Taxa de retorno', report.applications ? `${percent(report.replies, report.applications)}%` : '—', `${report.replies} de ${report.applications} candidaturas`]
-  ].map(([label, value, detail], index) => `<article class="metric ${index ? '' : 'metric-primary'}"><span>${label}</span><strong>${value}</strong>${detail ? `<small>${detail}</small>` : ''}</article>`).join('');
+    ['Candidaturas com retorno', applications ? `${percent(replies, applications)}%` : '—', applications ? `${replies} de ${applications} ${applications === 1 ? 'candidatura enviada' : 'candidaturas enviadas'}` : 'Sem candidaturas enviadas'],
+    ['Candidaturas enviadas', applications, `${companies} ${companies === 1 ? 'empresa' : 'empresas'}`],
+    ['Convites de recrutadores', report.recruiterInvites, 'O recrutador iniciou o contato']
+  ].map(([label, value, detail], index) => `<article class="metric${index === 0 ? ' metric-primary' : ''}"><span>${label}</span><strong>${value}</strong><small>${detail}</small></article>`).join('');
+  $('#reportApplicationDetails').hidden = !applications;
+  if (!applications) return;
   $('#reportFunnel').innerHTML = funnelEntries(report).map(([label, count]) => {
-    const rate = percent(count, report.applications);
-    return `<li><div><span>${label}</span><strong>${count} <small>(${rate}%)</small></strong></div>
+    const rate = percent(count, applications);
+    return `<li><div><span>${label}</span><strong>${count}</strong></div>
       <div class="report-bar" aria-hidden="true"><span style="width:${rate}%"></span></div></li>`;
   }).join('');
   $('#reportStages').innerHTML = PROCESS_STAGES.map(stage => `<div><dt>${stage}</dt><dd>${report.stageCounts[stage]}</dd></div>`).join('');
-  $('#reportResponses').innerHTML = REPORT_COUNTS.filter(([key]) => report.counts[key] || key === 'waiting' || key === 'overdue')
-    .map(([key, label]) => `<div><dt>${label}</dt><dd>${report.counts[key]}</dd></div>`).join('');
-  $('#reportRejectionSection').hidden = !report.rejections.length;
+  const responses = [];
+  const pending = [];
+  for (const [key, label] of REPORT_COUNTS) {
+    const count = report.counts[key];
+    const row = `<div><dt>${label}</dt><dd>${count}</dd></div>`;
+    if (key === 'waiting' || key === 'overdue') pending.push(row);
+    else if (count) responses.push(row);
+  }
+  $('#reportResponses').innerHTML = responses.join('');
+  $('#reportPending').innerHTML = pending.join('');
+  $('#reportResponseNote').textContent = responses.length ? 'Uma vaga pode ter vários retornos. Confirmações de recebimento ficam fora da taxa de retorno.' : 'Nenhum retorno registrado no período.';
+  $('#reportRejectionTotal').textContent = report.counts.rejections;
+  $('#reportNoRejections').hidden = Boolean(report.rejections.length);
   $('#reportRejections').innerHTML = report.rejections.map(({stage, count}) => `<div><dt>${escapeHtml(stage)}</dt><dd>${count}</dd></div>`).join('');
   $('#sourceStats').innerHTML = report.sources.map(group => group.label === 'Origem não informada'
     ? `<div class="source-item">${reportGroupCopy(group)}</div>`
     : `<button class="source-item" type="button" data-source-value="${escapeHtml(group.label)}">${reportGroupCopy(group)}</button>`).join('');
   $('#reportResumes').innerHTML = report.resumes.map(group => `<li>${reportGroupCopy(group)}</li>`).join('');
+  $('#reportResumeSummary').textContent = `${report.sentResumes} ${report.sentResumes === 1 ? 'envio de currículo' : 'envios de currículo'} · ${report.withResumeVersion} com versão registrada`;
 }
 
 function downloadSearchReport() {
@@ -413,10 +428,11 @@ function downloadSearchReport() {
     ['Calculado em', range.today], ['Empresas únicas', report.companies],
     ['Convites de recrutadores (pela data encontrada)', report.recruiterInvites],
     ['Currículos enviados', report.sentResumes], ['Envios com versão registrada', report.withResumeVersion],
-    ['Candidaturas com retorno', report.replies], ['Taxa de retorno (%)', percent(report.replies, report.applications)],
+    ['Candidaturas com retorno', report.replies], ['Taxa de retorno (%)', report.applications ? percent(report.replies, report.applications) : ''],
     ['Candidaturas sem data', report.undated], [],
     ['Marco', 'Vagas', '% dos envios'],
-    ...funnelEntries(report).map(([label, count]) => [label, count, percent(count, report.applications)]), [],
+    ['Candidaturas enviadas', report.applications, report.applications ? 100 : ''],
+    ...funnelEntries(report).map(([label, count]) => [label, count, report.applications ? percent(count, report.applications) : '']), [],
     ['Etapa alcançada', 'Vagas'], ...PROCESS_STAGES.map(stage => [stage, report.stageCounts[stage]]), [],
     ['Tipo de retorno', 'Vagas'], ...REPORT_COUNTS.map(([key, label]) => [label, report.counts[key]]), [],
     ['Etapa da rejeição', 'Vagas'],
@@ -2019,9 +2035,7 @@ function setMobileView(view, {scroll = true} = {}) {
   $('#desktopResultsBtn').setAttribute('aria-expanded', String(showingReport));
   if (showingReport) renderSearchReport();
   $$('.nav-item[data-view]').forEach(item => {
-    const active = item.dataset.view === nextView;
-    item.classList.toggle('active', active);
-    if (active) item.setAttribute('aria-current', 'page');
+    if (item.dataset.view === nextView) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   });
   if (scroll) {
@@ -2052,6 +2066,11 @@ function setupEvents() {
     const next = $('#searchReport').hidden ? 'insights' : 'pipeline';
     setMobileView(next);
     if (next === 'insights') $('#reportTitle').focus({preventScroll: true});
+  });
+  $('#reportPeriodBtn').addEventListener('click', () => {
+    const panel = $('#reportPeriod');
+    panel.hidden = !panel.hidden;
+    $('#reportPeriodBtn').setAttribute('aria-expanded', String(!panel.hidden));
   });
   for (const id of ['reportFrom', 'reportTo']) $(`#${id}`).addEventListener('change', renderSearchReport);
   $('#clearReportDates').addEventListener('click', () => {
@@ -2215,7 +2234,7 @@ async function init() {
   updateAuthModeUi();
   renderBaseProfile();
   renderProfileAccess();
-  setMobileView('pipeline', {scroll: false});
+  setMobileView(location.hash === '#resultados' ? 'insights' : 'pipeline', {scroll: false});
   render();
   if (location.hash === '#curriculos') openResumeLibrary();
   if (location.hash === '#aderencia') openProfileAnalyzer();
