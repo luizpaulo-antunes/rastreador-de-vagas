@@ -1,0 +1,346 @@
+import {analyzeJobDescription} from './profile-data.js?v=33';
+import {SEARCH_DEFAULTS, existingPosting, isClosedPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=35';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=35';
+import {normalizeJobLink} from './job-import.js?v=34';
+import {localToday, validDate} from './job-dates.js?v=23';
+import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
+
+export function createJobDiscovery({root, mode, getUserId, getProfile, getRecords, persist, prepare, suggestResume, openResumes, escapeHtml, formatDate}) {
+  const control = part => root.querySelector(`[data-job-${part}]`);
+  const search = mode === 'search';
+  const applied = mode === 'applied';
+  control('output').append(document.querySelector('#jobOutputTemplate').content.cloneNode(true));
+  const results = control('results');
+  const status = control('status');
+  const run = control('run');
+  const runLabel = run?.textContent.trim();
+  const date = control('date');
+  const saveButton = control('save');
+  control('date-field').hidden = !applied;
+  date.required = applied;
+
+  let operation = null;
+  let items = [];
+  let notice = '';
+  let scope;
+
+  const preferencesKey = () => 'minhasVagas.discoveryPreferences.v1.' + (getUserId() || 'anonymous') + (search ? '' : '.import');
+  const prefs = () => ({
+    remoteOnly: control('remote')?.checked ?? SEARCH_DEFAULTS.remoteOnly,
+    excludeGupy: control('exclude-gupy')?.checked ?? SEARCH_DEFAULTS.excludeGupy,
+    maxAge: Number(control('max-age')?.value || SEARCH_DEFAULTS.maxAge),
+    keywords: control('keywords')?.value.trim() || ''
+  });
+
+  function restorePreferences() {
+    if (applied) return;
+    let stored;
+    try { stored = JSON.parse(localStorage.getItem(preferencesKey())); } catch { /* Use defaults. */ }
+    const options = {...SEARCH_DEFAULTS, ...stored};
+    control('remote').checked = options.remoteOnly === true;
+    control('exclude-gupy').checked = options.excludeGupy === true;
+    if (search) {
+      control('max-age').value = ['15', '30', '45', '90'].includes(String(options.maxAge)) ? String(options.maxAge) : '45';
+      control('keywords').value = typeof options.keywords === 'string' ? options.keywords : '';
+      control('extra-source').hidden = options.excludeGupy;
+    }
+  }
+
+  function stop() {
+    operation?.abort();
+    operation = null;
+    if (run) {
+      run.disabled = false;
+      run.textContent = runLabel;
+    }
+    control('output').removeAttribute('aria-busy');
+  }
+
+  function reset() {
+    stop();
+    items = [];
+    notice = '';
+    scope = undefined;
+    if (control('links')) control('links').value = '';
+    if (search) {
+      control('sources').hidden = true;
+      control('source-list').replaceChildren();
+      control('resume').hidden = true;
+    }
+    control('form')?.reset();
+    date.value = '';
+    draw();
+  }
+
+  function currentItems() {
+    const selected = new Set(items.filter(job => job.selected).map(job => job.id));
+    return getRecords().filter(record => isPreparingStatus(record.status)
+      && record.status !== 'Descartada' && !isApplication(record))
+      .map(record => ({
+        id: record.id, company: record.company, title: record.role, recordStatus: record.status,
+        link: record.jobLink, platform: record.postingPlatform || postingPlatform(record.jobLink),
+        selected: selected.has(record.id)
+      }));
+  }
+
+  function activate() {
+    if (scope !== getUserId()) {
+      scope = getUserId();
+      restorePreferences();
+    }
+    if (applied) {
+      date.max = localToday();
+      if (!date.value) date.value = date.max;
+      items = currentItems();
+      draw();
+    }
+  }
+
+  function reason(job) {
+    if (applied) return '';
+    if (job.error && !job.link) return job.error;
+    const duplicate = existingPosting(job, getRecords());
+    if (duplicate) return `Já no rastreador · ${duplicate.status}`;
+    if (isClosedPosting(job) || Date.parse(job.expiresAt) <= Date.now()) return 'Candidatura encerrada ou prazo expirado';
+    const options = prefs();
+    if (options.excludeGupy && (job.platform === 'Gupy' || job.applicationDestinationUnknown)) return 'Excluída pelo filtro de plataforma';
+    if (options.remoteOnly && workMode(job) === 'onsite') return 'Excluída pelo filtro de trabalho remoto';
+    return '';
+  }
+
+  function metadata(job) {
+    if (applied) return [job.recordStatus, job.platform].filter(Boolean).join(' · ');
+    const workplace = {remote: 'Remoto', onsite: 'Presencial ou híbrida', unknown: 'Modalidade a confirmar'}[workMode(job)];
+    const posted = job.postedAt?.slice(0, 10);
+    return [job.platform, workplace, job.location, validDate(posted) ? 'Publicada em ' + formatDate(posted) : '',
+      job.verification === 'published' ? 'Publicada na fonte consultada' : 'Candidatura a confirmar']
+      .filter(Boolean).join(' · ');
+  }
+
+  function safeLink(url) {
+    try { return escapeHtml(normalizeJobLink(url)); } catch { return ''; }
+  }
+
+  function draw() {
+    const opened = new Set([...results.querySelectorAll('details[open]')].map(element => element.closest('[data-discovery-index]').dataset.discoveryIndex));
+    results.innerHTML = items.map((job, index) => {
+      const blocked = reason(job);
+      const link = safeLink(job.link);
+      const analysis = job.analysis;
+      const fit = analysis && (analysis.overallScore === null ? 'Aderência parcial' : 'Aderência ' + analysis.overallScore + '%');
+      const coverage = analysis?.totalRequirementCount ? ` · ${analysis.evaluatedRequirementCount} de ${analysis.totalRequirementCount} itens comparados` : '';
+      const matches = analysis?.matches.slice(0, 4).map(item => item.label).join(', ');
+      const resume = !applied && !blocked && suggestResume(job.description || '');
+      const needsReview = !search && !applied && link && !blocked;
+      const title = job.title || (blocked ? (job.platform ? 'Anúncio na ' + job.platform : 'Link indisponível') : 'Vaga a completar');
+      return `<article class="discovery-card" data-discovery-index="${index}">
+        <label class="discovery-check discovery-card-title">
+          <input type="checkbox" data-discovery-select ${job.selected && !blocked ? 'checked' : ''} ${blocked ? 'disabled' : ''}>
+          <span><strong>${escapeHtml(title)}</strong>${job.company ? `<span>${escapeHtml(job.company)}</span>` : ''}</span>
+        </label>
+        <p class="report-note">${escapeHtml(blocked || metadata(job))}</p>
+        ${job.error && needsReview ? `<p class="discovery-row-error">${escapeHtml(job.error)} Preencha os dados abaixo.</p>` : ''}
+        ${fit && !blocked ? `<p class="discovery-fit"><strong>${escapeHtml(fit)}</strong>${escapeHtml(coverage)}</p>` : ''}
+        ${matches && !blocked ? `<p class="report-note">Em comum com seu currículo · ${escapeHtml(matches)}</p>` : ''}
+        ${resume ? `<p class="report-note">Currículo sugerido · ${escapeHtml(resume.label)}</p>` : ''}
+        ${needsReview ? `<details ${!job.title || !job.company || opened.has(String(index)) ? 'open' : ''}>
+          <summary>Revisar dados</summary>
+          <div class="form-grid">
+            <label>Cargo<input data-discovery-field="title" maxlength="180" value="${escapeHtml(job.title)}"></label>
+            <label>Empresa<input data-discovery-field="company" maxlength="120" value="${escapeHtml(job.company)}"></label>
+            <label class="span-2">Descrição<textarea data-discovery-field="description" rows="4" maxlength="30000">${escapeHtml(job.description)}</textarea></label>
+          </div>
+        </details>` : ''}
+        ${link || (!applied && !blocked && getProfile()) ? `<div class="discovery-card-actions">
+          ${link ? `<a class="text-button" href="${link}" target="_blank" rel="noopener noreferrer">Abrir anúncio</a>` : ''}
+          ${!applied && !blocked && getProfile() ? '<button type="button" class="text-button" data-discovery-prepare>Ver aderência e carta</button>' : ''}
+        </div>` : ''}
+      </article>`;
+    }).join('');
+    if (applied && !items.length && !notice) {
+      results.innerHTML = '<div class="side-card"><p class="empty-inline">Nenhuma vaga aguardando candidatura.</p><a class="text-button" href="#importar">Importar vagas</a></div>';
+    }
+    updateActions();
+    status.textContent = notice;
+  }
+
+  function updateActions() {
+    const available = items.filter(job => !reason(job));
+    const selected = available.filter(job => job.selected).length;
+    control('actions').hidden = !available.length;
+    control('select-all').textContent = selected && selected === available.length ? 'Limpar seleção' : 'Selecionar disponíveis';
+    saveButton.disabled = !selected || Boolean(operation);
+    saveButton.textContent = (applied ? 'Confirmar envios' : 'Salvar vagas') + (selected ? ` (${selected})` : '');
+  }
+
+  function renderSources(sources) {
+    const platforms = [...new Set(sources.map(source => source.platform))];
+    control('sources').hidden = !platforms.length;
+    control('source-list').innerHTML = platforms.map(platform => {
+      const boards = sources.filter(source => source.platform === platform);
+      const available = boards.filter(source => source.available);
+      const unavailable = boards.filter(source => !source.available);
+      return `<div class="catalog-status">
+        <strong>${escapeHtml(platform)} · ${available.length} de ${boards.length} disponíveis</strong>
+        ${available.length ? `<p>${escapeHtml(available.map(source => source.board).join(', '))}</p>` : ''}
+        ${unavailable.length ? `<p>Indisponíveis · ${escapeHtml(unavailable.map(source => source.board).join(', '))}</p>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  async function load(event) {
+    event.preventDefault();
+    if (operation) return;
+    const profile = getProfile();
+    if (search && !profile) {
+      notice = 'Envie um currículo em PDF para usar a busca. Se já enviou, aguarde o processamento.';
+      control('resume').hidden = false;
+      draw();
+      return;
+    }
+    if (search) control('resume').hidden = true;
+    if (!navigator.onLine) {
+      status.textContent = 'Conecte-se à internet para consultar os anúncios.';
+      return;
+    }
+    const options = prefs();
+    const input = search ? [] : parsePostingLinks(control('links').value);
+    if (!search && (!input.length || input.length > 40)) {
+      status.textContent = 'Informe de 1 a 40 links por lote.';
+      control('links').focus();
+      return;
+    }
+    const controller = new AbortController();
+    const owner = getUserId();
+    const current = () => operation === controller && owner === getUserId();
+    operation = controller;
+    items = [];
+    if (search) renderSources([]);
+    notice = search ? 'Consultando páginas de carreira…' : `Lendo ${input.length} ${input.length === 1 ? 'anúncio' : 'anúncios'}…`;
+    run.disabled = true;
+    run.textContent = search ? 'Buscando vagas…' : 'Lendo anúncios…';
+    control('output').setAttribute('aria-busy', 'true');
+    draw();
+    try {
+      if (search) {
+        const found = await searchCatalogs(profile, options, {signal: controller.signal});
+        if (!current()) return;
+        items = rankPostings(found.jobs, {profile, preferences: options, records: getRecords()});
+        renderSources(found.sources);
+        if (!found.succeeded) notice = 'As fontes estão indisponíveis. Tente buscar novamente.';
+        else if (!items.length) notice = 'Nenhuma vaga nova corresponde a estes filtros. Você pode ampliar o período ou ajustar os termos.';
+        else notice = `${items.length} ${items.length === 1 ? 'vaga encontrada' : 'vagas encontradas'}. ${found.succeeded} ${found.succeeded === 1 ? 'catálogo consultado' : 'catálogos consultados'}. Selecione o que deseja salvar.`;
+        if (found.failed || found.incomplete) notice += ' Algumas fontes ou descrições ficaram indisponíveis.';
+      } else {
+        let read = 0;
+        const loaded = await mapLimited(input, 4, async job => {
+          controller.signal.throwIfAborted();
+          try {
+            if (reason(job)) return job;
+            const posting = await readPosting(job.link, {signal: controller.signal});
+            return {...job, ...posting, checkedAt: new Date().toISOString(),
+              analysis: profile ? analyzeJobDescription(posting.description, {profile, title: posting.title}) : null};
+          } catch (error) {
+            return {...job, error: error.message};
+          } finally {
+            if (current()) status.textContent = `Analisando links · ${++read} de ${input.length}`;
+          }
+        });
+        if (!current()) return;
+        items = loaded.flatMap(result => result.value ? [result.value] : []);
+        const available = items.filter(job => !reason(job)).length;
+        const needReview = items.filter(job => job.error && !reason(job)).length;
+        notice = `${items.length} ${items.length === 1 ? 'link revisado' : 'links revisados'} · ${available} ${available === 1 ? 'disponível' : 'disponíveis'} para salvar.`;
+        if (needReview) notice += ` ${needReview} ${needReview === 1 ? 'anúncio precisa' : 'anúncios precisam'} de preenchimento manual.`;
+      }
+    } catch {
+      if (current()) notice = 'Não foi possível concluir a consulta. Tente novamente.';
+    } finally {
+      if (current()) {
+        stop();
+        draw();
+        if (!root.hidden) {
+          status.focus({preventScroll: true});
+          if (status.getBoundingClientRect().top > window.innerHeight * .72) {
+            status.scrollIntoView({block: 'start'});
+          }
+        }
+      }
+    }
+  }
+
+  function save() {
+    const selected = items.filter(job => job.selected && !reason(job));
+    if (applied && (!validDate(date.value) || !date.reportValidity())) {
+      status.textContent = 'Informe uma data válida para o envio.';
+      date.focus();
+      return;
+    }
+    const incomplete = selected.find(job => !job.title?.trim() || !job.company?.trim());
+    if (incomplete) {
+      status.textContent = 'Preencha o cargo e a empresa nas vagas selecionadas.';
+      const card = results.querySelector(`[data-discovery-index="${items.indexOf(incomplete)}"]`);
+      card.querySelector('details').open = true;
+      card.querySelector(incomplete.title?.trim() ? '[data-discovery-field="company"]' : '[data-discovery-field="title"]').focus();
+      return;
+    }
+    const saved = persist(selected, applied ? date.value : '');
+    if (applied) items = currentItems();
+    notice = applied
+      ? `${saved} ${saved === 1 ? 'candidatura registrada' : 'candidaturas registradas'}.`
+      : `${saved} ${saved === 1 ? 'vaga salva' : 'vagas salvas'} em Vagas → Para preparar.`;
+    draw();
+  }
+
+  control('form')?.addEventListener('submit', load);
+  control('resume')?.addEventListener('click', openResumes);
+  control('form')?.addEventListener('change', event => {
+    if (!event.target.matches('input, select')) return;
+    try { localStorage.setItem(preferencesKey(), JSON.stringify(prefs())); } catch { /* Keep controls usable. */ }
+    if (search) control('extra-source').hidden = prefs().excludeGupy;
+    if (operation) {
+      stop();
+      notice = 'Filtros atualizados. Inicie uma nova consulta.';
+    }
+    if (search) {
+      renderSources([]);
+      items = [];
+    }
+    notice = search ? '' : notice;
+    draw();
+  });
+  results.addEventListener('input', event => {
+    const card = event.target.closest('[data-discovery-index]');
+    const job = items[card?.dataset.discoveryIndex];
+    if (!job) return;
+    if (event.target.hasAttribute('data-discovery-select')) job.selected = event.target.checked;
+    const field = event.target.dataset.discoveryField;
+    if (field) {
+      job[field] = event.target.value.trim();
+      job.analysis = null;
+    }
+    updateActions();
+  });
+  results.addEventListener('click', event => {
+    const button = event.target.closest('[data-discovery-prepare]');
+    if (!button) return;
+    const job = items[button.closest('[data-discovery-index]').dataset.discoveryIndex];
+    if (!job.description?.trim()) {
+      status.textContent = 'Adicione a descrição para analisar a aderência e montar a carta.';
+      return;
+    }
+    prepare(job);
+  });
+  control('select-all').addEventListener('click', () => {
+    const available = items.filter(job => !reason(job));
+    const allSelected = available.every(job => job.selected);
+    for (const job of available) job.selected = !allSelected;
+    for (const input of results.querySelectorAll('[data-discovery-select]')) {
+      input.checked = !input.disabled && items[input.closest('[data-discovery-index]').dataset.discoveryIndex].selected === true;
+    }
+    updateActions();
+  });
+  saveButton.addEventListener('click', save);
+
+  return {activate, reset};
+}

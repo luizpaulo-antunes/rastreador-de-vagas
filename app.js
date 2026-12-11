@@ -1,7 +1,10 @@
 import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=30';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
-import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=28';
-import {importJobFromLink, importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=28';
+import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
+import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
+import {readPosting} from './job-catalogs.js?v=35';
+import {createJobDiscovery} from './job-discovery-ui.js?v=35';
+import {existingPosting, postingPlatform, workMode} from './job-discovery.js?v=35';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -13,7 +16,7 @@ import {
   validatePassword
 } from './auth-utils.js?v=18';
 import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
-import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=28';
+import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=33';
 import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=30';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
@@ -32,7 +35,7 @@ import {
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
   upsertResumeProfile
-} from './user-profile.js?v=28';
+} from './user-profile.js?v=33';
 import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
 const OPTIONS = {
@@ -108,6 +111,13 @@ let profileSyncPending = false;
 let authoritativeResumeState = null;
 let editingEventId = '';
 let emailJobId = '';
+const jobDiscovery = {};
+let activeView = 'dashboard';
+
+const VIEW_HASHES = {
+  dashboard: '#inicio', search: '#buscar', import: '#importar', pipeline: '#candidaturas',
+  applied: '#registrar-envios', followups: '#follow-ups', insights: '#resultados'
+};
 
 function saveLocalRecords() {
   if (!userStorage.saveRecords(records)) showToast('Não foi possível salvar neste aparelho.');
@@ -177,15 +187,32 @@ function setupSelects() {
 
 function updateResumeOptions(resumes = []) {
   const historical = records.map(record => resumeVersionLabel(record.resumeUsed));
-  const personal = resumes
-    .filter(resume => resume?.title)
-    .map(resume => {
-      const language = resumeLanguageLabel(resume.language_code);
-      const target = String(resume.target_role || '').trim();
-      return `${resume.title} — ${language}${target ? ` · ${target}` : ''} · v${resume.version || 1}`;
-    });
+  const personal = resumes.filter(resume => resume?.title).map(describeResumeVersion);
   OPTIONS.resumeUsed = [...new Set([UNSPECIFIED_RESUME, ...personal, ...historical])];
   populateSelect('resumeUsed', OPTIONS.resumeUsed);
+}
+
+function describeResumeVersion(resume) {
+  const language = resumeLanguageLabel(resume.language_code);
+  const target = String(resume.target_role || '').trim();
+  return `${resume.title} — ${language}${target ? ` · ${target}` : ''} · v${resume.version || 1}`;
+}
+
+function postingLanguage(description) {
+  const text = String(description || '').toLocaleLowerCase('pt-BR');
+  const pt = text.match(/\b(?:vaga|para|com|experiência|requisitos|você|conhecimento|responsabilidades)\b/g)?.length || 0;
+  const en = text.match(/\b(?:with|you|your|and|experience|requirements|responsibilities|about)\b/g)?.length || 0;
+  return en > pt ? 'en' : 'pt-BR';
+}
+
+function suggestResume(description) {
+  if (!session) return null;
+  const resumes = (authoritativeResumesFor(session.user.id) || []).filter(resume => resume.title && resume.is_ready !== false);
+  const language = postingLanguage(description);
+  const sameLanguage = resumes.filter(resume => resume.language_code === language);
+  const resume = sameLanguage.find(item => item.is_primary) || sameLanguage[0]
+    || resumes.find(item => item.is_primary) || resumes[0];
+  return resume ? {label: describeResumeVersion(resume)} : null;
 }
 
 function ensureSelectValue(select, value) {
@@ -232,19 +259,20 @@ function renderMetrics(followups) {
   const today = localToday();
   const replies = applied.filter(record => resultFacts(record, today).replied);
   const interviews = records.filter(record => PROCESS_STAGES.includes(record.status));
-  const overdue = followups.filter(record => dayDiff(record.followupDate) > 0);
+  const overdue = followups.filter(record => record.followupDate < today).length;
+  const dueToday = followups.filter(record => record.followupDate === today).length;
   $('#metricApplied').textContent = tracked.length;
-  $('#metricApplications').textContent = applied.length;
+  $('#metricApplications').textContent = `${applied.length} ${applied.length === 1 ? 'candidatura enviada' : 'candidaturas enviadas'}`;
   $('#metricResponse').textContent = applied.length ? `${percent(replies.length, applied.length)}%` : '—';
   $('#metricInterview').textContent = interviews.length;
   $('#metricFollowups').textContent = followups.length;
-  $('#heroSummary').textContent = overdue.length
-    ? `${overdue.length} ${overdue.length === 1 ? 'follow-up atrasado precisa' : 'follow-ups atrasados precisam'} da sua atenção agora.`
-    : interviews.length
-      ? `${interviews.length} ${interviews.length === 1 ? 'processo seletivo está ativo' : 'processos seletivos estão ativos'}; acompanhe os próximos passos.`
-      : tracked.length
-        ? 'Seu pipeline está em dia. Continue priorizando as vagas com melhor aderência.'
-        : 'Adicione sua primeira vaga para organizar candidaturas, prazos e retornos.';
+  const followupDetail = [
+    overdue ? `${overdue} ${overdue === 1 ? 'atrasado' : 'atrasados'}` : '',
+    dueToday ? `${dueToday} para hoje` : ''
+  ].filter(Boolean).join(' · ');
+  $('#metricFollowupDetail').textContent = followupDetail || 'pendentes';
+  $('#dashboardDate').dateTime = today;
+  $('#dashboardDate').textContent = new Intl.DateTimeFormat('pt-BR', {day: 'numeric', month: 'long'}).format(new Date(`${today}T12:00:00`));
 }
 
 function renderJobs() {
@@ -324,14 +352,42 @@ function renderJobs() {
   }
 }
 
-function renderFollowups(list) {
-  $('#followupList').innerHTML = list.length ? list.map(record => {
+function followupRows(list) {
+  return list.length ? list.map(record => {
     const timing = followupTiming(record, localToday());
     return `<button class="followup-item" type="button" data-edit-id="${escapeHtml(record.id)}" aria-label="Abrir ${escapeHtml(record.company)}, follow-up ${escapeHtml(timing.label)}">
       <span><strong>${escapeHtml(record.company)}</strong><span>${escapeHtml(record.role)}</span></span>
       <span class="followup-date ${timing.state}">${escapeHtml(timing.label)}</span>
     </button>`;
-  }).join('') : '<p class="empty-inline">Nenhum follow-up pendente. Você está em dia.</p>';
+  }).join('') : '<p class="empty-inline">Nenhum follow-up pendente.</p>';
+}
+
+function renderDashboard(followups) {
+  $('#dashboardFollowups').innerHTML = followupRows(followups.slice(0, 4));
+  const today = localToday();
+  const activity = records.flatMap(record => {
+    const entries = processEvents(record).map(event => ({
+      record, date: event.date, time: event.recordedAt || '',
+      label: event.type === 'advance' && event.stage ? event.stage : EVENT_TYPES[event.type].label
+    }));
+    if (isApplication(record) && validDate(record.dateApplied)) {
+      entries.push({record, date: record.dateApplied, time: '', label: 'Candidatura enviada'});
+    }
+    if (hasRecruiterInvitation(record) && validDate(record.dateFound)) {
+      entries.push({record, date: record.dateFound, time: '', label: 'Convite de recrutador'});
+    }
+    if (!entries.length && !isApplication(record) && validDate(record.dateFound)) {
+      entries.push({record, date: record.dateFound, time: '', label: 'Vaga adicionada'});
+    }
+    return entries;
+  }).filter(item => item.date <= today)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time))
+    .slice(0, 4);
+  $('#dashboardActivity').innerHTML = activity.length ? activity.map(({record, date, label}) => `
+    <button class="dashboard-activity-row" type="button" data-edit-id="${escapeHtml(record.id)}">
+      <span><strong>${escapeHtml(record.company || record.role)}</strong><span>${escapeHtml(label)}${record.company && record.role ? ' · ' + escapeHtml(record.role) : ''}</span></span>
+      <time datetime="${date}">${formatDate(date, true)}</time>
+    </button>`).join('') : '<p class="empty-inline">As vagas salvas, os envios e os retornos aparecem aqui.</p>';
 }
 
 function noReplyLabel(record) {
@@ -461,9 +517,11 @@ function render() {
   const followups = records.filter(hasPendingFollowup).sort((a, b) => a.followupDate.localeCompare(b.followupDate));
   renderMetrics(followups);
   renderJobs();
-  renderFollowups(followups);
+  $('#followupList').innerHTML = followupRows(followups);
+  renderDashboard(followups);
   renderSearchReport();
   updateFilterCount();
+  if (activeView === 'applied') jobDiscovery.applied?.activate();
 }
 
 function renderJobProcess(record) {
@@ -558,8 +616,17 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
     }
   }
   $('#jobDialogTitle').textContent = record?.id ? 'Editar vaga' : 'Nova vaga';
+  const checkedOn = validDate(record?.postingCheckedAt?.slice(0, 10));
+  const publishedOn = validDate(record?.postingDate);
+  const verification = $('#postingVerification');
+  verification.hidden = !checkedOn && !publishedOn;
+  const verificationText = checkedOn && (record.postingVerification === 'published'
+    ? `Constava na lista pública de vagas ativas em ${formatDate(checkedOn)}.`
+    : `Link processado em ${formatDate(checkedOn)}. Situação da candidatura a confirmar.`);
+  verification.textContent = [publishedOn && `Publicada em ${formatDate(publishedOn)}.`, verificationText].filter(Boolean).join(' ');
   $('#deleteJobBtn').hidden = !record?.id;
   $('#prepareEmailBtn').hidden = !record?.id;
+  $('#prepareSavedJobBtn').hidden = !record?.jobDescription || !activeProfile();
   updateApplicationDateField();
   renderJobProcess(record);
   if (!jobDialog.open) {
@@ -740,6 +807,52 @@ function saveRecord(record, message) {
   queueMutation({op: 'upsert', id: record.id, record});
   render();
   showToast(message || (index >= 0 ? 'Vaga atualizada' : 'Vaga adicionada'));
+}
+
+function persistDiscoveredJobs(jobs, dateApplied) {
+  const today = localToday();
+  const updatedAt = new Date().toISOString();
+  const updated = new Map();
+  if (dateApplied) {
+    for (const job of jobs) {
+      const record = records.find(item => item.id === job.id);
+      if (!record || record.status === 'Descartada' || !isPreparingStatus(record.status) || isApplication(record)) continue;
+      updated.set(record.id, applicationFormRecord({
+        ...record, status: 'Aplicada', dateApplied, updatedAt
+      }, record, {today, followupDate: addDays(dateApplied, 7)}));
+    }
+  } else {
+    const profile = activeProfile();
+    for (const job of jobs) {
+      if (existingPosting(job, records) || existingPosting(job, [...updated.values()])) continue;
+      const id = uid();
+      const platform = job.platform || postingPlatform(job.link);
+      const fit = profile ? analyzeJobDescription(job.description, {profile, title: job.title}).overallScore : null;
+      updated.set(id, {
+        ...savedJobFormDefaults(), id, updatedAt,
+        company: job.company.trim(), role: job.title.trim(), jobLink: job.link, dateFound: today,
+        source: isLinkedInJobLink(job.link) ? 'LinkedIn' : platform === 'Gupy' ? 'Gupy' : 'Site da empresa',
+        sourceDetail: platform, postingPlatform: platform,
+        postingCheckedAt: job.checkedAt || updatedAt, postingVerification: job.verification || 'unconfirmed',
+        postingDate: validDate(job.postedAt?.slice(0, 10)) || '',
+        jobDescription: job.description || '', contactEmail: emailFromJobDescription(job.description || ''),
+        arrangement: workMode(job) === 'remote' ? ['Remoto', job.location].filter(Boolean).join(' · ') : (job.location || ''),
+        contract: job.contract || 'Não informado',
+        priority: 'Média', fit: String(fit ?? '')
+      });
+    }
+  }
+  if (!updated.size) return 0;
+  const current = new Map(records.map(record => [record.id, record]));
+  for (const [id, record] of updated) current.set(id, record);
+  records = [...current.values()];
+  outbox = outbox.filter(item => !updated.has(item.id));
+  outbox.push(...Array.from(updated, ([id, record]) => ({op: 'upsert', id, record})));
+  saveLocalRecords();
+  saveOutbox();
+  void flushOutbox();
+  render();
+  return updated.size;
 }
 
 function deleteRecord(id) {
@@ -1024,6 +1137,7 @@ function handleResumeLibraryState({loaded, resumes, userId}) {
 
 function openProfileAnalyzer() {
   renderProfileAccess();
+  $('#useAnalysisBtn').hidden = false;
   if (!profileDialog.open) {
     profileDialog.showModal();
     profileDialog.querySelector('.dialog-body').scrollTop = 0;
@@ -1083,7 +1197,7 @@ async function fillAnalysisFromImport(files) {
         signal,
         onProgress: (current, total) => showImportStatus(`Lendo print ${current} de ${total}…`, {busy: true}),
       })
-      : await importJobFromLink(previousDraft.link, {signal});
+      : await readPosting(normalizeJobLink(previousDraft.link), {signal});
     if (signal.aborted) return;
     if (!profileDialog.open || !activeProfile()) {
       clearAnalysisImport();
@@ -1127,7 +1241,7 @@ function analysisBreakdown(items) {
   return items.map(item => {
     const score = item.score ?? 0;
     const detail = `${item.matchedCount} atendido${item.matchedCount === 1 ? '' : 's'} de ${item.criterionCount}`;
-    return `<div class="analysis-breakdown-item"><div><strong>${escapeHtml(labels[item.section] || item.section)}</strong><span>${score}%</span></div><div class="analysis-breakdown-track"><i style="--breakdown-score:${score}%"></i></div><small>${detail}${item.gapCount ? ` · ${item.gapCount} lacuna${item.gapCount === 1 ? '' : 's'}` : ''}</small></div>`;
+    return `<div class="analysis-breakdown-item"><div><strong>${escapeHtml(labels[item.section] || item.section)}</strong><span>${score}%</span></div><div class="analysis-breakdown-track"><i style="--breakdown-score:${score}%"></i></div><small>${detail}${item.partialCount ? ` · ${item.partialCount} com atendimento parcial` : ''}${item.gapCount ? ` · ${item.gapCount} lacuna${item.gapCount === 1 ? '' : 's'}` : ''}</small></div>`;
   }).join('');
 }
 
@@ -1235,24 +1349,25 @@ function readJobAnalysis() {
 }
 
 function runFitAnalysis(event) {
-  event.preventDefault();
+  event?.preventDefault();
   const result = readJobAnalysis();
   if (!result) return;
 
   $('#analysisResult').hidden = false;
-  const displayedScore = result.overallScore ?? result.partialScore;
-  const scoreLabel = displayedScore === null ? '—' : `${displayedScore}%`;
-  $('#analysisScore').style.setProperty('--score', `${displayedScore ?? 0}%`);
-  $('#analysisScore').dataset.score = scoreLabel;
-  $('#analysisScore').setAttribute('aria-label', displayedScore === null ? 'Sem nota' : `${result.partialScore !== null ? 'Nota parcial' : 'Aderência geral'} de ${scoreLabel}`);
+  const scoreIndicator = $('#analysisScore');
+  scoreIndicator.hidden = result.overallScore === null;
+  scoreIndicator.style.setProperty('--score', `${result.overallScore ?? 0}%`);
+  scoreIndicator.dataset.score = result.overallScore === null ? '' : `${result.overallScore}%`;
+  scoreIndicator.setAttribute('aria-label', `Aderência geral de ${scoreIndicator.dataset.score}`);
   $('#analysisTitle').textContent = result.recommendation.title;
-  const coverage = `${result.evaluatedRequirementCount} de ${result.totalRequirementCount} itens da vaga puderam ser comparados com o perfil.`;
+  $('#analysisCoverage').textContent = result.totalRequirementCount
+    ? `${result.evaluatedRequirementCount} de ${result.totalRequirementCount} itens comparados (${result.recognizedCoverage}% de cobertura)`
+    : '';
   const requiredPending = result.unmappedRequiredCount
     ? `, incluindo ${result.unmappedRequiredCount} ${result.unmappedRequiredCount === 1 ? 'obrigatório' : 'obrigatórios'}` : '';
   const unmapped = result.unmappedRequirementCount
     ? ` ${result.unmappedRequirementCount} ${result.unmappedRequirementCount === 1 ? 'item ficou' : 'itens ficaram'} sem comparação automática${requiredPending}.` : '';
-  const confidence = `Cobertura automática ${result.coverageLabel} (${result.recognizedCoverage}%).`;
-  $('#analysisSummary').textContent = `${result.recommendation.text} ${coverage}${unmapped} ${confidence}`;
+  $('#analysisSummary').textContent = `${result.recommendation.text}${unmapped}`;
   $('#analysisUnmapped').hidden = !result.unmappedItems.length;
   $('#analysisUnmapped').open = false;
   $('#analysisUnmapped ul').replaceChildren(...result.unmappedItems.map(text => {
@@ -1261,6 +1376,7 @@ function runFitAnalysis(event) {
     return li;
   }));
   const scoreCard = $('#analysisScoreCard');
+  scoreCard.classList.toggle('has-overall-score', result.overallScore !== null);
   scoreCard.classList.remove('success', 'accent', 'warning', 'danger', 'neutral');
   scoreCard.classList.add(result.recommendation.tone);
   $('#analysisBreakdown').innerHTML = analysisBreakdown(result.scoreBreakdown);
@@ -1273,6 +1389,20 @@ function runFitAnalysis(event) {
   $('#coverLetterText').value = '';
   $('#coverLetterStatus').textContent = '';
   $('#analysisResult').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+}
+
+function prepareDiscoveredJob(job) {
+  if (!activeProfile() || !session) return;
+  openProfileAnalyzer();
+  clearAnalysisImport();
+  saveAnalysisDraft();
+  draftBeforeImport = analysisDraft;
+  fillAnalysisDraft(job);
+  $('#useAnalysisBtn').hidden = true;
+  $('#coverLetterLanguage').value = postingLanguage(job.description);
+  runFitAnalysis();
+  generateCoverLetter();
+  showImportStatus();
 }
 
 function useAnalysisInNewJob() {
@@ -1292,7 +1422,7 @@ function useAnalysisInNewJob() {
   const gaps = lastAnalysis.gaps.map(item => item.label).slice(0, 6).join(', ') || 'nenhuma lacuna explícita';
   const assessment = lastAnalysis.overallScore !== null
     ? `Análise local de aderência: ${lastAnalysis.overallScore}%`
-    : `${lastAnalysis.partialScore === null ? 'Sem nota geral' : `Aderência parcial de ${lastAnalysis.partialScore}%`} (${lastAnalysis.evaluatedRequirementCount} de ${lastAnalysis.totalRequirementCount} itens comparados)`;
+    : `Sem nota geral (${lastAnalysis.evaluatedRequirementCount} de ${lastAnalysis.totalRequirementCount} itens comparados)`;
   $('#notes').value = `${assessment}. Pontos fortes: ${strengths}. Lacunas: ${gaps}.`;
   showToast('Vaga preparada para aplicar');
 }
@@ -1380,6 +1510,8 @@ function switchDataContext(nextSession) {
   pendingResumeLibraryState = null;
   profileSyncPending = false;
   authoritativeResumeState = null;
+  Object.values(jobDiscovery).forEach(page => page.reset());
+  jobDiscovery[activeView]?.activate();
   invalidateAnalysis();
   clearAnalysisImport();
   emailJobId = '';
@@ -2025,27 +2157,31 @@ function clearJobFilters() {
   render();
 }
 
-function setMobileView(view, {scroll = true} = {}) {
-  const allowed = new Set(['pipeline', 'followups', 'insights']);
-  const nextView = allowed.has(view) ? view : 'pipeline';
-  document.body.dataset.mobileView = nextView;
-  const showingReport = nextView === 'insights';
-  $('#searchReport').hidden = !showingReport;
-  $('#desktopResultsBtn').textContent = showingReport ? 'Voltar para vagas' : 'Resultados';
-  $('#desktopResultsBtn').setAttribute('aria-expanded', String(showingReport));
-  if (showingReport) renderSearchReport();
-  $$('.nav-item[data-view]').forEach(item => {
-    if (item.dataset.view === nextView) item.setAttribute('aria-current', 'page');
-    else item.removeAttribute('aria-current');
-  });
-  if (scroll) {
-    window.scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+function showViewFromLocation({focus = false} = {}) {
+  activeView = Object.keys(VIEW_HASHES).find(view => VIEW_HASHES[view] === location.hash) || 'dashboard';
+  const workflow = ['pipeline', 'applied', 'followups'].includes(activeView);
+  for (const pane of $$('[data-page]')) pane.hidden = !pane.dataset.page.split(' ').includes(activeView);
+  for (const tab of $$('[data-nav-view], [data-workflow-view]')) {
+    const active = tab.dataset.navView === (workflow ? 'pipeline' : activeView) || tab.dataset.workflowView === activeView;
+    if (active) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
   }
+  jobDiscovery[activeView]?.activate();
+  if (!focus) return;
+  $('main > [data-page]:not([hidden]) h2[tabindex="-1"]')?.focus({preventScroll: true});
+  window.scrollTo({top: 0, behavior: 'instant'});
 }
 
 function setupEvents() {
-  for (const id of ['newDesktopBtn', 'newMobileBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
+  for (const id of ['newDesktopBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
   $('#closeJobDialog').addEventListener('click', () => jobDialog.close());
+  $('#prepareSavedJobBtn').addEventListener('click', () => {
+    const draft = new FormData(jobForm);
+    prepareDiscoveredJob({
+      company: draft.get('company'), title: draft.get('role'),
+      description: draft.get('jobDescription'), link: draft.get('jobLink')
+    });
+  });
   $('#status').addEventListener('change', updateApplicationDateField);
   $('#closeEmailDialog').addEventListener('click', () => emailDialog.close());
   $('#emailForm').addEventListener('submit', event => {
@@ -2062,11 +2198,6 @@ function setupEvents() {
     $('#emailStatus').textContent = 'Assunto e mensagem copiados.';
   });
   $('#confirmEmailSent').addEventListener('click', confirmEmailSent);
-  $('#desktopResultsBtn').addEventListener('click', () => {
-    const next = $('#searchReport').hidden ? 'insights' : 'pipeline';
-    setMobileView(next);
-    if (next === 'insights') $('#reportTitle').focus({preventScroll: true});
-  });
   $('#reportPeriodBtn').addEventListener('click', () => {
     const panel = $('#reportPeriod');
     panel.hidden = !panel.hidden;
@@ -2101,9 +2232,7 @@ function setupEvents() {
     if (entry) openEventEditor(entry);
   });
   $('#resumeBtn').addEventListener('click', openResumeLibrary);
-  $('#resumeNavBtn').addEventListener('click', openResumeLibrary);
   $('#profileBtn').addEventListener('click', openProfileAnalyzer);
-  $('#profileNavBtn').addEventListener('click', openProfileAnalyzer);
   $('#closeProfileDialog').addEventListener('click', () => profileDialog.close());
   profileDialog.addEventListener('close', clearAnalysisImport);
   $('#profileSignInBtn').addEventListener('click', () => { profileDialog.close(); if (!accountDialog.open) accountDialog.showModal(); });
@@ -2144,20 +2273,18 @@ function setupEvents() {
   $('#emptyClearFiltersBtn').addEventListener('click', clearJobFilters);
   $('#searchFilter').addEventListener('input', renderJobs);
   for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).addEventListener('change', render);
-  $('#jobList').addEventListener('click', event => {
+  $('#mainContent').addEventListener('click', event => {
     const button = event.target.closest('[data-edit-id]');
-    if (button) openJobForm(records.find(record => record.id === button.dataset.editId));
-  });
-  $('#followupList').addEventListener('click', event => {
-    const button = event.target.closest('[data-edit-id]');
-    if (button) openJobForm(records.find(record => record.id === button.dataset.editId));
+    if (!button) return;
+    const record = records.find(item => item.id === button.dataset.editId);
+    if (record) openJobForm(record);
   });
   $('#sourceStats').addEventListener('click', event => {
     const button = event.target.closest('[data-source-value]');
     if (!button) return;
     ensureSelectValue($('#sourceFilter'), button.dataset.sourceValue);
     $('#sourceFilter').value = button.dataset.sourceValue;
-    setMobileView('pipeline');
+    location.hash = VIEW_HASHES.pipeline;
     render();
   });
   jobForm.addEventListener('submit', submitJob);
@@ -2183,10 +2310,7 @@ function setupEvents() {
   $('#csvBtn').addEventListener('click', exportCsv);
   $('#importBtn').addEventListener('click', () => $('#importFile').click());
   $('#importFile').addEventListener('change', event => event.target.files[0] && importBackup(event.target.files[0]));
-  $$('.nav-item[data-view]').forEach(button => button.addEventListener('click', () => {
-    setMobileView(button.dataset.view);
-    if (button.dataset.view === 'insights') $('#reportTitle').focus({preventScroll: true});
-  }));
+  window.addEventListener('hashchange', () => showViewFromLocation({focus: true}));
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || $('#filterPanel').hidden) return;
     $('#filterPanel').hidden = true;
@@ -2216,6 +2340,17 @@ function setupEvents() {
 
 async function init() {
   setupSelects();
+  for (const mode of ['search', 'import', 'applied']) {
+    jobDiscovery[mode] = createJobDiscovery({
+      root: $(`#${mode}Page`), mode,
+      getUserId: () => session?.user?.id || null,
+      getProfile: () => session ? activeProfile() : null,
+      getRecords: () => records,
+      persist: persistDiscoveredJobs,
+      prepare: prepareDiscoveredJob,
+      suggestResume, openResumes: openResumeLibrary, escapeHtml, formatDate
+    });
+  }
   resumeService = createResumeService({getClient: () => supabase});
   profileService = createProfileService({getClient: () => supabase});
   resumeLibrary = createResumeLibrary({
@@ -2234,7 +2369,7 @@ async function init() {
   updateAuthModeUi();
   renderBaseProfile();
   renderProfileAccess();
-  setMobileView(location.hash === '#resultados' ? 'insights' : 'pipeline', {scroll: false});
+  showViewFromLocation();
   render();
   if (location.hash === '#curriculos') openResumeLibrary();
   if (location.hash === '#aderencia') openProfileAnalyzer();

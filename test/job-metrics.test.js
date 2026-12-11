@@ -126,7 +126,7 @@ test('resumo do pipeline separa vagas rastreadas de candidaturas enviadas', () =
   assert.deepEqual(trackedRecords(records).map(record => record.id), ['1', '2', '3', '4']);
   assert.deepEqual(applicationRecords(records).map(record => record.id), ['2', '3']);
   assert.match(appSource, /metricApplied'\)\.textContent = tracked\.length/);
-  assert.match(indexHtml, /<span>Vagas rastreadas<\/span><strong id="metricApplied">0<\/strong><small><span id="metricApplications">0<\/span> candidaturas enviadas<\/small>/);
+  assert.match(indexHtml, /<span>Vagas rastreadas<\/span><strong id="metricApplied">0<\/strong><small id="metricApplications">0 candidaturas enviadas<\/small>/);
 });
 test('reconhece o status sem depender da posição dele no seletor', () => {
   assert.equal(hasApplicationStatus('  Confirmação recebida  '), true);

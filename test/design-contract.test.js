@@ -28,10 +28,13 @@ test('busca anuncia apenas a contagem e estados vazios têm ações distintas', 
   assert.match(appSource, /filteredEmpty \? 'Nenhuma vaga com esses filtros' : 'Seu pipeline começa aqui'/);
 });
 
-test('follow-ups, origens e navegação móvel executam ações reais', () => {
+test('follow-ups, origens e abas do aplicativo são navegáveis', () => {
   assert.match(appSource, /class="followup-item"[^>]*data-edit-id/);
   assert.match(appSource, /class="source-item"[^>]*data-source-value/);
-  assert.match(appSource, /document\.body\.dataset\.mobileView = nextView/);
-  assert.match(styles, /body\[data-mobile-view="followups"\]/);
-  assert.match(styles, /body\[data-mobile-view="insights"\]/);
+  assert.match(appSource, /addEventListener\('hashchange', \(\) => showViewFromLocation/);
+  for (const [href, view] of [['inicio', 'dashboard'], ['buscar', 'search'], ['importar', 'import'], ['candidaturas', 'pipeline'], ['resultados', 'insights']]) {
+    assert.ok(indexHtml.includes(`href="#${href}" data-nav-view="${view}"`));
+  }
+  assert.match(indexHtml, /data-workflow-view="followups"/);
+  assert.match(styles, /\.app-nav\s*\{[^}]*position: fixed/);
 });

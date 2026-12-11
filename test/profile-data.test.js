@@ -298,7 +298,7 @@ Requisitos Obrigatórios:
 Experiência com Selenium.
 Experiência com Docker.
 `);
-  assert.equal(result.score, 0);
+  assert.equal(result.score, null);
   assert.equal(result.evaluatedRequirementCount, 0);
   assert.equal(result.recommendation.title, 'Nenhum critério comparável');
 
@@ -323,8 +323,9 @@ test('requisitos repetidos e cobertura insuficiente não produzem uma nota geral
   assert.equal(partial.overallScore, null);
   assert.equal(partial.evaluatedRequirementCount, 3);
   assert.equal(partial.recommendation.tone, 'neutral');
-  assert.equal(partial.recommendation.title, 'Nota parcial dos critérios comparados');
-  assert.equal(partial.partialScore, partial.score);
+  assert.equal(partial.recommendation.title, 'Cobertura insuficiente para calcular a aderência');
+  assert.equal(partial.partialScore, null);
+  assert.equal(partial.score, null);
   assert.deepEqual(partial.unmappedItems, unknown);
   const complete = analyze(mapped.join('\n'));
   assert.equal(complete.overallScore, complete.score);
@@ -373,4 +374,19 @@ test('uma vaga sem nenhum título de seção conhecido preserva também os requi
   assert.equal(unknown.partialScore, null);
   assert.equal(unknown.overallScore, null);
   assert.equal(unknown.scoredSignalCount, 0);
+});
+
+test('7 de 21 requisitos deixam a nota indeterminada e o detalhamento soma sete', () => {
+  const known = ['Java e Selenium', 'Playwright', 'Docker', 'SQL', 'Git', 'Python', 'TypeScript'];
+  const unknown = Array.from({length: 14}, (_, i) => `Ferramenta proprietária ${i}`);
+  const description = ['Requisitos:', ...known, ...unknown, 'Conheça nossa sede', 'Conheça nosso escritório.', 'A comunicação ao longo do processo seletivo acontece por e-mail ou WhatsApp.'].join('\n');
+  const result = analyze(description, {title: 'Senior QA Engineer'});
+  assert.equal(result.totalRequirementCount, 21);
+  assert.equal(result.recognizedCoverage, 33);
+  assert.equal(result.evaluatedRequirementCount, 7);
+  assert.equal(result.scoreBreakdown.reduce((sum, section) => sum + section.criterionCount, 0), 7);
+  assert.deepEqual(result.unmappedItems, unknown);
+  assert.equal(result.overallScore, null);
+  assert.equal(result.score, null);
+  assert.equal(result.partialScore, null);
 });

@@ -116,9 +116,9 @@ function containsAlias(text, alias) {
 const MIN_DISTINCT_CRITERIA = 3;
 const MIN_RECOGNIZED_COVERAGE = 45;
 
-function recommendationFor(score, partialScore, evaluatedCount, totalCount) {
-  if (partialScore !== null) {
-    return {tone: 'neutral', title: 'Nota parcial dos critérios comparados', text: 'Revise os itens sem comparação automática antes de decidir.'};
+function recommendationFor(score, insufficientCoverage, evaluatedCount, totalCount) {
+  if (insufficientCoverage) {
+    return {tone: 'neutral', title: 'Cobertura insuficiente para calcular a aderência', text: 'Revise os itens sem comparação automática antes de decidir.'};
   }
   if (score === null && totalCount) return evaluatedCount
     ? {tone: 'neutral', title: 'Comparação disponível por competência', text: 'As evidências aparecem abaixo. Há poucas competências distintas para resumir a vaga em uma nota.'}
@@ -144,7 +144,7 @@ const SECTION_HEADINGS = [
   {section: 'responsibilities', labels: ['responsabilidades', 'principais responsabilidades', 'atividades', 'atribuicoes', 'key responsibilities', 'responsibilities', "what you'll do", 'what you will do']},
   {section: 'skills', labels: ['habilidades', 'competencias', 'perfil comportamental', 'soft skills', 'behavioral skills']},
   {section: 'general', labels: ['about you', 'about the role', 'job description', 'job overview', 'role overview', 'sobre a vaga', 'sobre o cargo', 'descricao da vaga']},
-  {section: 'ignore', labels: ['what we offer', 'we offer', 'benefits', 'beneficios', 'o que oferecemos', 'perks', 'why youll like working here', 'why you will like working here', 'why join us', 'our benefits', 'compensation and benefits', 'about the company', 'about us', 'sobre a empresa', 'sobre nos', 'easy apply', 'privacy overview', 'privacy policy', 'note to applicants', 'notes to applicants', 'note for applicants', 'application instructions', 'how to apply', 'instrucoes de candidatura', 'orientacoes para candidatura', 'como se candidatar']},
+  {section: 'ignore', labels: ['what we offer', 'we offer', 'benefits', 'beneficios', 'o que oferecemos', 'perks', 'why youll like working here', 'why you will like working here', 'why join us', 'our benefits', 'compensation and benefits', 'about the company', 'about us', 'sobre a empresa', 'sobre nos', 'easy apply', 'privacy overview', 'privacy policy', 'note to applicants', 'notes to applicants', 'note for applicants', 'application instructions', 'how to apply', 'instrucoes de candidatura', 'orientacoes para candidatura', 'como se candidatar', 'conheça nossa sede', 'processo seletivo', 'etapas do processo seletivo']},
 ];
 
 const REQUIRED_CUES = ['required', 'mandatory', 'must have', 'essential', 'obrigatorio', 'obrigatoria', 'necessario', 'necessaria'];
@@ -224,6 +224,7 @@ function parseRequirementUnits(description) {
   blocks.push(block);
   for (const rawLine of requirementLines(description)) {
     const line = cleanRequirementLine(rawLine);
+    if (/^(?:a comunicação ao longo do processo seletivo|para não perder nenhuma atualização)\b/iu.test(line)) continue;
     if (!line) continue;
     const depth = rawLine.match(/^\s*(#{1,6})\s+/)?.[1].length;
     const bullet = /^\s*(?:[-*]\s|[•●▪◦‣]|\d+[.)]\s)/u.test(rawLine);
@@ -417,11 +418,15 @@ export function analyzeJobDescription(description, options = {}) {
 
     evaluatedRequirementCount++;
     allSignals.push(...uniqueSignals);
-    scoringCriteria.push(...uniqueSignals.map(item => ({
+    const skillWeight = uniqueSignals.reduce((sum, item) => sum + item.weight, 0);
+    const earned = uniqueSignals.reduce((sum, item) => sum + item.factor * item.weight, 0);
+    scoringCriteria.push({
       section: unit.section,
-      factor: item.factor,
-      weight: SECTION_WEIGHTS[unit.section] * item.weight,
-    })));
+      factor: earned / skillWeight,
+      met: uniqueSignals.every(item => item.factor >= 0.75),
+      hasGap: uniqueSignals.some(item => item.factor === 0),
+      weight: SECTION_WEIGHTS[unit.section] * skillWeight,
+    });
   }
 
   const bodyCriterionCount = new Set(allSignals.map(item => item.id)).size;
@@ -429,7 +434,6 @@ export function analyzeJobDescription(description, options = {}) {
   const titleSeniority = !hasDescriptionSeniority ? senioritySignalForTitle(options.title, profile) : null;
   if (titleSeniority && evaluatedRequirementCount > 0) {
     allSignals.push(titleSeniority);
-    scoringCriteria.push({section: 'required', factor: titleSeniority.factor, weight: SECTION_WEIGHTS.required * titleSeniority.weight});
   }
 
   const totalWeight = scoringCriteria.reduce((sum, criterion) => sum + criterion.weight, 0);
@@ -447,8 +451,8 @@ export function analyzeJobDescription(description, options = {}) {
       return {
         section,
         score: weight ? Math.round(earned / weight * 100) : null,
-        matchedCount: criteria.filter(item => item.factor >= 0.75).length,
-        partialCount: criteria.filter(item => item.factor > 0 && item.factor < 0.75).length,
+        matchedCount: criteria.filter(item => item.met).length,
+        partialCount: criteria.filter(item => item.factor > 0 && !item.met).length,
         gapCount: criteria.filter(item => item.factor === 0).length,
         criterionCount: criteria.length,
       };
@@ -459,11 +463,11 @@ export function analyzeJobDescription(description, options = {}) {
   const coverageLabel = coverage >= 75 ? 'alta' : coverage >= MIN_RECOGNIZED_COVERAGE ? 'média' : 'baixa';
   const enoughCriteria = bodyCriterionCount >= MIN_DISTINCT_CRITERIA;
   const overallScore = enoughCriteria && coverage >= MIN_RECOGNIZED_COVERAGE ? score : null;
-  const partialScore = enoughCriteria && overallScore === null ? score : null;
+  const insufficientCoverage = evaluatedRequirementCount > 0 && coverage < MIN_RECOGNIZED_COVERAGE;
   return {
-    score,
+    score: overallScore,
     overallScore,
-    partialScore,
+    partialScore: null,
     detectedCount: evaluatedRequirementCount,
     evaluatedRequirementCount,
     totalRequirementCount,
@@ -477,8 +481,8 @@ export function analyzeJobDescription(description, options = {}) {
     scoreBreakdown,
     recognizedCoverage,
     coverageLabel,
-    requiredGapCount: scoringCriteria.filter(item => item.section === 'required' && item.factor === 0).length,
-    recommendation: recommendationFor(overallScore, partialScore, evaluatedRequirementCount, totalRequirementCount),
+    requiredGapCount: scoringCriteria.filter(item => item.section === 'required' && item.hasGap).length,
+    recommendation: recommendationFor(overallScore, insufficientCoverage, evaluatedRequirementCount, totalRequirementCount),
   };
 }
 

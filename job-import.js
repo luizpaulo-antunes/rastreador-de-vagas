@@ -124,7 +124,14 @@ function structuredJob(data, link) {
     const detail = postingText(job[field]);
     if (detail && !parts[0].includes(detail)) parts.push('## ' + heading + '\n' + detail);
   }
-  return {title: postingText(job.title), company: postingText(job.hiringOrganization?.name || job.hiringOrganization), description: parts.join('\n\n').trim()};
+  return {
+    title: postingText(job.title), company: postingText(job.hiringOrganization?.name || job.hiringOrganization),
+    description: parts.join('\n\n').trim(),
+    workplace: job.jobLocationType === 'TELECOMMUTE' ? 'remote' : '',
+    postedAt: typeof job.datePosted === 'string' ? job.datePosted : '',
+    expiresAt: typeof job.validThrough === 'string' ? job.validThrough : '',
+    contract: [].concat(job.employmentType || []).find(value => ['CLT', 'PJ'].includes(value)) || ''
+  };
 }
 
 export async function importJobFromLink(value, {fetchPage = fetch, signal} = {}) {
@@ -168,7 +175,13 @@ export async function importJobFromLink(value, {fetchPage = fetch, signal} = {})
       title: suffix ? pageTitle.slice(0, -suffix.length) : pageTitle,
       company: siteName.replace(/^(?:careers at|carreiras na|carreiras no)\s+/i, ''),
     };
-    return {title: (posting?.title || title).slice(0, 180), description: description.slice(0, MAX_DESCRIPTION_LENGTH), company: (posting?.company || company).slice(0, 120), link};
+    const closed = /\b(?:vaga encerrada|vaga expirada|this job is no longer accepting applications|applications (?:are )?closed)\b/i.test(pageTitle + '\n' + readableText.slice(0, 1500));
+    return {
+      title: (posting?.title || title).slice(0, 180), description: description.slice(0, MAX_DESCRIPTION_LENGTH),
+      company: (posting?.company || company).slice(0, 120), link,
+      ...(closed ? {closed} : {}),
+      ...Object.fromEntries(['workplace', 'postedAt', 'expiresAt', 'contract'].filter(key => posting?.[key]).map(key => [key, posting[key]]))
+    };
   } catch (error) {
     if (signal?.aborted || [UNREADABLE_LINK, READER_RATE_LIMIT, MULTIPLE_POSTINGS].includes(error.message)) throw error;
     throw new Error(globalThis.navigator?.onLine === false ? 'Conecte-se à internet para importar um link.' : UNREADABLE_LINK);

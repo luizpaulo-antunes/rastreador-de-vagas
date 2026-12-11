@@ -77,10 +77,9 @@ test('troca de conta limpa qualquer onboarding obrigatório herdado', () => {
   assert.match(block, /if \(inheritedRequiredDialog\) dialog\.close\(\)/);
 });
 
-test('biblioteca continua abrindo manualmente pelos ícones, sem depender do onboarding', () => {
+test('biblioteca continua abrindo manualmente pelo ícone do cabeçalho, sem depender do onboarding', () => {
   const eventBlock = blockBetween(appSource, 'function setupEvents()', 'async function init()');
   assert.match(eventBlock, /resumeBtn['"]\)\.addEventListener\(['"]click['"],\s*openResumeLibrary\)/);
-  assert.match(eventBlock, /resumeNavBtn['"]\)\.addEventListener\(['"]click['"],\s*openResumeLibrary\)/);
 
   const openBlock = blockBetween(
     resumeLibrarySource,
