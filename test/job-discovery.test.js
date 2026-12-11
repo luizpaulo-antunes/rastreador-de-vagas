@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {existingPosting, parsePostingLinks, rankPostings, SEARCH_DEFAULTS, workMode} from '../job-discovery.js';
+import {existingPosting, googleJobSearch, parsePostingLinks, postingKey, rankPostings, SEARCH_DEFAULTS, workMode} from '../job-discovery.js';
 import {buildUserProfileFromResumeText} from '../user-profile.js';
 
 const profile = buildUserProfileFromResumeText(
@@ -26,6 +26,43 @@ test('remove duplicatas de link da InHire independentemente do slug e origem', (
 test('exigência de presença prevalece sobre campo remoto', () => {
   assert.equal(workMode({workplace: 'Remote', location: 'BR · 2x na semana - Paulista'}), 'onsite');
   assert.equal(workMode({workplace: 'Remote', description: 'Modelo de trabalho: híbrido'}), 'onsite');
+});
+
+test('reencontra vagas já registradas com nomes abreviados, traduções ou links de outro portal', () => {
+  const saved = [
+    {company: 'Framework Digital', role: 'QA com IA', status: 'Aplicada'},
+    {company: 'Lighthouse IT', role: 'Analista de Qualidade de Software PL', status: 'Rejeitada'},
+    {company: 'TXP', role: 'Senior QA Automation Engineer (Playwright)', jobLink: 'https://www.linkedin.com/jobs/view/123456789/', status: 'Aplicada'},
+    {company: 'Cadmus', role: 'QA Júnior, Pleno e Sênior', sourceDetail: 'Anúncio oficial · https://jobs.quickin.io/cadmus/apply?job_id=6b1041addff1d500136d7152'},
+  ];
+  for (const [index, job] of [
+    [0, vacancy('Framework', {title: 'QA with AI'})],
+    [1, vacancy('Lighthouse', {title: 'QA Analyst – Pleno | 100% Remote'})],
+    [2, vacancy('Vigil Global', {title: 'QA Automation Engineer Sr – Playwright | LATAM'})],
+    [3, vacancy('Porto Bank', {title: 'QA Junior / Pleno / Senior', link: 'https://jobs.quickin.io/cadmus/jobs/6b1041addff1d500136d7152'})],
+  ]) assert.equal(existingPosting(job, saved), saved[index]);
+});
+
+test('distingue duas requisições oficiais da mesma empresa com títulos iguais', () => {
+  const record = {company: 'Empresa', role: 'QA Engineer Senior', jobLink: 'https://job-boards.greenhouse.io/empresa/jobs/777'};
+  const same = vacancy('Empresa', {title: 'Senior QA Engineer', link: 'https://empresa.example/carreiras?gh_jid=777'});
+  const other = {...same, link: 'https://job-boards.greenhouse.io/empresa/jobs/888'};
+  assert.equal(existingPosting(same, [record]), record);
+  assert.equal(existingPosting(other, [record]), undefined);
+});
+
+test('canonicaliza URLs de busca do LinkedIn e rotas de inscrição do Workable', () => {
+  assert.equal(postingKey('https://br.linkedin.com/jobs/view/senior-qa-12345?trackingId=x'), postingKey('https://www.linkedin.com/jobs/search/?currentJobId=12345'));
+  assert.equal(postingKey('https://apply.workable.com/azumo/j/63033CEE6D/apply/'), postingKey('https://apply.workable.com/j/63033CEE6D'));
+});
+
+test('atalho do Google usa o cargo, países e recência sem incluir texto do currículo', () => {
+  const url = new URL(googleJobSearch(profile, {...SEARCH_DEFAULTS, keywords: 'Playwright', maxAge: 7}, '2026-12-11'));
+  const query = url.searchParams.get('q');
+  assert.equal(url.hostname, 'www.google.com');
+  assert.match(query, /"hiring".*"Brazil".*"LATAM".*"Playwright"/);
+  assert.match(query, /-site:gupy\.io.*after:2026-12-04/);
+  assert.doesNotMatch(query, /TypeScript|GitLab/);
 });
 
 test('ranking retorna até dez posições recentes com evidências e respeita exclusões', () => {

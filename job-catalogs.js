@@ -1,4 +1,4 @@
-import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=35';
+import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=36';
 import {importJobFromLink} from './job-import.js?v=34';
 
 const INHIRE_API = 'https://api.inhire.app/job-posts/public/pages';
@@ -9,6 +9,17 @@ const INHIRE_BOARDS = [
 const GREENHOUSE_BOARDS = ['arenaim', 'capco', 'caylent', 'clara', 'encora10', 'lifted', 'thrivecart'];
 const ASHBY_BOARDS = ['kestra', 'puzzle-consulting-services', 'siftstack', 'skydropx', 'tessera-labs'];
 const LEVER_BOARDS = ['ciandt'];
+const QUICKIN_API = 'https://api.quickin.io/public';
+const QUICKIN_BOARDS = [
+  {slug: 'cadmus', name: 'Cadmus', id: '658586df08e05a00131d734d'},
+  {slug: 'domvsit', name: 'DOMVS iT', id: '68cb009a84bae80013dbca01'},
+  {slug: 'aevium', name: 'Aevium', id: '6a3a9016476e6b00128aaa55'},
+  {slug: 'indt', name: 'INDT', id: '6867fa2daecb1e0013b51339'},
+  {slug: 'sinqia', name: 'Evertec Brasil', id: '5f1876ba7bb3b20012ab21c9'},
+];
+const SMARTRECRUITERS_API = 'https://api.smartrecruiters.com/v1/companies';
+const SMARTRECRUITERS_BOARDS = ['Experian', 'BoschGroup', 'SigmaSoftware2', 'Nagarro', 'Sutherland', 'Endava'];
+const WORKABLE_BOARDS = ['azumo'];
 
 export async function mapLimited(items, limit, mapper) {
   const results = new Array(items.length);
@@ -63,17 +74,60 @@ async function inhireDetail(tenant, id, signal) {
   return inhirePosting(tenant, await publicJson(INHIRE_API + '/' + id, {signal, headers: {'X-Tenant': tenant}}));
 }
 
+function quickinPosting(board, job) {
+  const description = plainDescription(job.description);
+  const requirements = plainDescription(job.requirements);
+  const contract = job.contract_id?.name;
+  return {
+    company: board.name, title: job.title, link: job.career_url || `https://jobs.quickin.io/${board.slug}/jobs/${job._id}`,
+    description: [description, requirements && !description.includes(requirements) ? 'Requisitos\n' + requirements : ''].filter(Boolean).join('\n\n'),
+    postedAt: job.created_at, workplace: job.workplace_type, location: [job.country, job.city, job.region].filter(Boolean).join(' · '),
+    closed: job.publicate !== 'published', contract: ['CLT', 'PJ'].includes(contract) ? contract : '',
+    platform: 'Quickin', verification: 'published'
+  };
+}
+
+function workablePosting(data, board, job) {
+  return {
+    title: job.title, company: data.name || board, description: plainDescription(job.description),
+    link: job.url || job.shortlink, alternateLinks: [job.shortlink, job.application_url],
+    location: [job.country, job.state, ...(job.locations || []).filter(location => !location.hidden).map(location => location.country)].filter(Boolean).join(' · '),
+    workplace: job.telecommuting === true ? 'remote' : '', postedAt: job.published_on,
+    platform: 'Workable', verification: 'published'
+  };
+}
+
+async function smartRecruitersDetail(board, id, signal) {
+  const job = await publicJson(`${SMARTRECRUITERS_API}/${board}/postings/${id}`, {signal});
+  const sections = job.jobAd?.sections || {};
+  const description = [sections.jobDescription, sections.qualifications].filter(Boolean)
+    .map(section => (section.title || 'Requisitos') + '\n' + plainDescription(section.text)).join('\n\n');
+  return {
+    title: job.name, company: job.company?.name || board, description,
+    link: job.postingUrl, alternateLinks: [job.applyUrl], postedAt: job.releasedDate,
+    location: [job.location?.country, job.location?.fullLocation].filter(Boolean).join(' · '),
+    workplace: job.location?.hybrid ? 'hybrid' : job.location?.remote ? 'remote' : '',
+    platform: 'SmartRecruiters', verification: 'published'
+  };
+}
+
 export async function readPosting(link, {signal} = {}) {
   const url = new URL(link);
   const tenant = url.hostname.match(/^([a-z0-9-]+)\.inhire\.app$/)?.[1];
   const id = url.pathname.match(/\/vagas\/([\da-f-]{36})(?:\/|$)/i)?.[1];
   if (tenant && id) return inhireDetail(tenant, id, signal);
+  if (url.hostname === 'jobs.quickin.io') {
+    const [, slug, jobId] = url.pathname.match(/^\/([a-z0-9-]+)\/jobs\/([\da-f]{24})\/?$/i) || [];
+    const board = QUICKIN_BOARDS.find(item => item.slug === slug);
+    if (board) return quickinPosting(board, await publicJson(`${QUICKIN_API}/${board.id}/jobs/${jobId}`, {signal}));
+  }
   return importJobFromLink(link, {signal});
 }
 
 export async function searchCatalogs(profile, preferences, {signal} = {}) {
   const role = roleSearch(profile, preferences.keywords);
   const checkTitle = title => Boolean(title) && role.matchesTitle(title);
+  const recent = date => Date.parse(date) >= Date.now() - preferences.maxAge * 86_400_000;
   const sources = [
     ...INHIRE_BOARDS.map(tenant => ({platform: 'InHire', board: tenant, load: async () => {
       const data = await publicJson(INHIRE_API, {signal, headers: {'X-Tenant': tenant}});
@@ -105,8 +159,27 @@ export async function searchCatalogs(profile, preferences, {signal} = {}) {
         title: job.text, company: board === 'ciandt' ? 'CI&T' : board, location: job.categories?.location || job.country,
         workplace: job.workplaceType, postedAt: new Date(job.createdAt || 0).toISOString(),
         description: [job.descriptionPlain, ...(job.lists || []).map(list => list.text + '\n' + plainDescription(list.content)), job.additionalPlain].filter(Boolean).join('\n'),
-        link: job.hostedUrl, verification: 'published', platform: 'Lever'
+        link: job.hostedUrl, alternateLinks: [job.applyUrl], verification: 'published', platform: 'Lever'
       }))};
+    }})),
+    ...QUICKIN_BOARDS.map(board => ({platform: 'Quickin', board: board.name, load: async () => {
+      const url = `${QUICKIN_API}/${board.id}/jobs?sort=-created_at&limit=100`;
+      const data = await publicJson(url, {signal});
+      return {jobs: data.docs.filter(job => job.publicate === 'published' && checkTitle(job.title))
+        .map(job => quickinPosting(board, job))};
+    }})),
+    ...SMARTRECRUITERS_BOARDS.map(board => ({platform: 'SmartRecruiters', board, load: async () => {
+      const params = new URLSearchParams({country: 'br', limit: '100'});
+      const data = await publicJson(`${SMARTRECRUITERS_API}/${board}/postings?${params}`, {signal});
+      return {details: data.content
+        .filter(job => checkTitle(job.name) && recent(job.releasedDate) && /^\d+$/.test(job.id)
+          && (!preferences.remoteOnly || !job.location?.hybrid))
+        .map(job => () => smartRecruitersDetail(board, job.id, signal))};
+    }})),
+    ...WORKABLE_BOARDS.map(board => ({platform: 'Workable', board, load: async () => {
+      const data = await publicJson(`https://apply.workable.com/api/v1/widget/accounts/${board}?details=true`, {signal});
+      return {jobs: data.jobs.filter(job => checkTitle(job.title) && recent(job.published_on))
+        .map(job => workablePosting(data, board, job))};
     }})),
   ];
   if (!preferences.excludeGupy && role.terms.length) sources.push({platform: 'Jobicy', board: 'Catálogo público', load: async () => {
@@ -125,8 +198,13 @@ export async function searchCatalogs(profile, preferences, {signal} = {}) {
   });
   signal?.throwIfAborted();
   const succeeded = catalogs.filter(result => result.value).map(result => result.value);
-  const details = await mapLimited(succeeded.flatMap(result => result.inhire || []).slice(0, 150), 8,
-    ({tenant, id}) => { signal?.throwIfAborted(); return inhireDetail(tenant, id, signal); });
+  const lookups = succeeded.flatMap(result => result.details || (result.inhire || []).map(
+    ({tenant, id}) => () => inhireDetail(tenant, id, signal)
+  )).slice(0, 150);
+  const details = await mapLimited(lookups, 8, load => {
+    signal?.throwIfAborted();
+    return load();
+  });
   signal?.throwIfAborted();
   return {
     jobs: [...succeeded.flatMap(result => result.jobs || []), ...details.flatMap(result => result.value ? [result.value] : [])],

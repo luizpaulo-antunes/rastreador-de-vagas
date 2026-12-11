@@ -2,9 +2,9 @@ import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from '.
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {readPosting} from './job-catalogs.js?v=35';
-import {createJobDiscovery} from './job-discovery-ui.js?v=35';
-import {existingPosting, postingPlatform, workMode} from './job-discovery.js?v=35';
+import {readPosting} from './job-catalogs.js?v=36';
+import {createJobDiscovery} from './job-discovery-ui.js?v=36';
+import {existingPosting, postingPlatform, workMode} from './job-discovery.js?v=36';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -521,6 +521,7 @@ function render() {
   renderDashboard(followups);
   renderSearchReport();
   updateFilterCount();
+  jobDiscovery.search?.refresh();
   if (activeView === 'applied') jobDiscovery.applied?.activate();
 }
 
@@ -833,6 +834,7 @@ function persistDiscoveredJobs(jobs, dateApplied) {
         company: job.company.trim(), role: job.title.trim(), jobLink: job.link, dateFound: today,
         source: isLinkedInJobLink(job.link) ? 'LinkedIn' : platform === 'Gupy' ? 'Gupy' : 'Site da empresa',
         sourceDetail: platform, postingPlatform: platform,
+        ...(job.alternateLinks?.length ? {alternateLinks: job.alternateLinks.filter(Boolean)} : {}),
         postingCheckedAt: job.checkedAt || updatedAt, postingVerification: job.verification || 'unconfirmed',
         postingDate: validDate(job.postedAt?.slice(0, 10)) || '',
         jobDescription: job.description || '', contactEmail: emailFromJobDescription(job.description || ''),

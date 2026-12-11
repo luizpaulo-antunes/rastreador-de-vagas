@@ -1,6 +1,6 @@
 import {analyzeJobDescription} from './profile-data.js?v=33';
-import {SEARCH_DEFAULTS, existingPosting, isClosedPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=35';
-import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=35';
+import {SEARCH_DEFAULTS, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=36';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=36';
 import {normalizeJobLink} from './job-import.js?v=34';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
@@ -21,6 +21,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
 
   let operation = null;
   let items = [];
+  let searchMatches = null;
+  let searchSummary = null;
   let notice = '';
   let scope;
 
@@ -40,7 +42,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     control('remote').checked = options.remoteOnly === true;
     control('exclude-gupy').checked = options.excludeGupy === true;
     if (search) {
-      control('max-age').value = ['15', '30', '45', '90'].includes(String(options.maxAge)) ? String(options.maxAge) : '45';
+      control('max-age').value = ['7', '15', '30', '45', '90'].includes(String(options.maxAge)) ? String(options.maxAge) : '45';
       control('keywords').value = typeof options.keywords === 'string' ? options.keywords : '';
       control('extra-source').hidden = options.excludeGupy;
     }
@@ -59,6 +61,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   function reset() {
     stop();
     items = [];
+    searchMatches = null;
+    searchSummary = null;
     notice = '';
     scope = undefined;
     if (control('links')) control('links').value = '';
@@ -94,6 +98,30 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       items = currentItems();
       draw();
     }
+    if (search) refresh();
+  }
+
+  function searchItems() {
+    const alreadySaved = createPostingMatcher(getRecords());
+    return searchMatches.filter(job => !alreadySaved(job)).slice(0, 10);
+  }
+
+  function searchNotice() {
+    const {succeeded, failed, incomplete} = searchSummary;
+    if (!succeeded) return 'As fontes estão indisponíveis. Tente buscar novamente.';
+    const text = items.length
+      ? `${items.length} ${items.length === 1 ? 'vaga nova' : 'vagas novas'}. ${succeeded} ${succeeded === 1 ? 'catálogo consultado' : 'catálogos consultados'}.`
+      : 'Nenhuma vaga nova corresponde a estes filtros. Você pode ampliar o período ou ajustar os termos.';
+    return failed || incomplete ? text + ' Algumas fontes ou descrições ficaram indisponíveis.' : text;
+  }
+
+  function refresh() {
+    if (!searchMatches) return;
+    const next = searchItems();
+    if (items.length === next.length && items.every((job, index) => job === next[index])) return;
+    items = next;
+    notice = searchNotice();
+    draw();
   }
 
   function reason(job) {
@@ -215,6 +243,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     const current = () => operation === controller && owner === getUserId();
     operation = controller;
     items = [];
+    searchMatches = null;
+    searchSummary = null;
     if (search) renderSources([]);
     notice = search ? 'Consultando páginas de carreira…' : `Lendo ${input.length} ${input.length === 1 ? 'anúncio' : 'anúncios'}…`;
     run.disabled = true;
@@ -225,12 +255,11 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       if (search) {
         const found = await searchCatalogs(profile, options, {signal: controller.signal});
         if (!current()) return;
-        items = rankPostings(found.jobs, {profile, preferences: options, records: getRecords()});
+        searchMatches = rankPostings(found.jobs, {profile, preferences: options, limit: Infinity});
+        searchSummary = found;
+        items = searchItems();
         renderSources(found.sources);
-        if (!found.succeeded) notice = 'As fontes estão indisponíveis. Tente buscar novamente.';
-        else if (!items.length) notice = 'Nenhuma vaga nova corresponde a estes filtros. Você pode ampliar o período ou ajustar os termos.';
-        else notice = `${items.length} ${items.length === 1 ? 'vaga encontrada' : 'vagas encontradas'}. ${found.succeeded} ${found.succeeded === 1 ? 'catálogo consultado' : 'catálogos consultados'}. Selecione o que deseja salvar.`;
-        if (found.failed || found.incomplete) notice += ' Algumas fontes ou descrições ficaram indisponíveis.';
+        notice = searchNotice();
       } else {
         let read = 0;
         const loaded = await mapLimited(input, 4, async job => {
@@ -286,6 +315,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     }
     const saved = persist(selected, applied ? date.value : '');
     if (applied) items = currentItems();
+    if (searchMatches) items = searchItems();
     notice = applied
       ? `${saved} ${saved === 1 ? 'candidatura registrada' : 'candidaturas registradas'}.`
       : `${saved} ${saved === 1 ? 'vaga salva' : 'vagas salvas'} em Vagas → Para preparar.`;
@@ -293,6 +323,9 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   }
 
   control('form')?.addEventListener('submit', load);
+  control('google')?.addEventListener('click', event => {
+    event.currentTarget.href = googleJobSearch(getProfile(), prefs());
+  });
   control('resume')?.addEventListener('click', openResumes);
   control('form')?.addEventListener('change', event => {
     if (!event.target.matches('input, select')) return;
@@ -305,6 +338,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     if (search) {
       renderSources([]);
       items = [];
+      searchMatches = null;
+      searchSummary = null;
     }
     notice = search ? '' : notice;
     draw();
@@ -342,5 +377,5 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   });
   saveButton.addEventListener('click', save);
 
-  return {activate, reset};
+  return {activate, refresh, reset};
 }

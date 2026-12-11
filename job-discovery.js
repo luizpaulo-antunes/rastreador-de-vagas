@@ -1,5 +1,6 @@
 import {analyzeJobDescription} from './profile-data.js?v=33';
 import {normalizeJobLink} from './job-import.js?v=34';
+import {addDays, localToday} from './job-dates.js?v=23';
 
 const DAY = 86_400_000;
 
@@ -16,7 +17,7 @@ export const normalizeSearchText = value => String(value || '').normalize('NFD')
 export function postingPlatform(link) {
   try {
     const host = new URL(link).hostname;
-    const platforms = {'gupy.io': 'Gupy', 'gupy.com.br': 'Gupy', 'inhire.app': 'InHire', 'quickin.io': 'Quickin', 'recrutei.com.br': 'Recrutei', 'solides.com.br': 'Sólides', 'breezy.hr': 'Breezy', 'greenhouse.io': 'Greenhouse', 'ashbyhq.com': 'Ashby', 'lever.co': 'Lever', 'applytojob.com': 'JazzHR', 'jobicy.com': 'Jobicy', 'linkedin.com': 'LinkedIn'};
+    const platforms = {'gupy.io': 'Gupy', 'gupy.com.br': 'Gupy', 'inhire.app': 'InHire', 'quickin.io': 'Quickin', 'recrutei.com.br': 'Recrutei', 'solides.com.br': 'Sólides', 'breezy.hr': 'Breezy', 'greenhouse.io': 'Greenhouse', 'ashbyhq.com': 'Ashby', 'lever.co': 'Lever', 'applytojob.com': 'JazzHR', 'jobicy.com': 'Jobicy', 'linkedin.com': 'LinkedIn', 'indeed.com': 'Indeed', 'smartrecruiters.com': 'SmartRecruiters', 'workable.com': 'Workable'};
     return Object.entries(platforms).find(([domain]) => host === domain || host.endsWith('.' + domain))?.[1] || host.replace(/^www\./, '');
   } catch {
     return '';
@@ -26,17 +27,26 @@ export function postingPlatform(link) {
 export function postingKey(link) {
   try {
     const url = new URL(normalizeJobLink(link));
-    if (url.hostname.endsWith('.inhire.app')) {
-      const id = url.pathname.match(/\/vagas\/([\da-f-]{36})(?:\/|$)/i)?.[1];
-      if (id) return url.hostname + ':' + id.toLowerCase();
-    }
-    if (url.hostname.endsWith('.greenhouse.io')) {
-      const id = url.pathname.match(/\/(?:jobs|job)\/(\d+)/)?.[1] || url.searchParams.get('gh_jid');
-      if (id) return 'greenhouse:' + id;
-    }
-    if (url.hostname === 'apply.workable.com' || url.hostname === 'jobs.lever.co') {
-      url.pathname = url.pathname.replace(/\/apply\/?$/, '');
-    }
+    const platform = postingPlatform(url.href);
+    const path = url.pathname;
+    const parameter = name => url.searchParams.get(name) || '';
+    const match = pattern => path.match(pattern)?.[1] || '';
+    const id = ({
+      'InHire': () => match(/\/vagas\/([\da-f-]{36})(?:\/|$)/i),
+      'Greenhouse': () => match(/\/(?:jobs|job)\/(\d+)/) || parameter('gh_jid'),
+      'Quickin': () => match(/\/jobs\/([\da-f]{24})(?:\/|$)/i) || parameter('job_id'),
+      'LinkedIn': () => match(/\/jobs\/view\/(?:[^/]+-)?(\d+)\/?$/) || parameter('currentJobId'),
+      'Indeed': () => parameter('jk') || parameter('vjk'),
+      'Recrutei': () => match(/\/\w+\/(\d+)(?:-|\/|$)/) || match(/\/(\d+)(?:-|\/|$)/),
+      'Sólides': () => match(/\/vaga\/(\d+)(?:-|\/|$)/),
+      'Gupy': () => match(/\/jobs\/(\d+)(?:\/|$)/),
+      'Breezy': () => match(/\/p\/([\da-f]+)(?:-|\/|$)/i),
+      'Ashby': () => match(/\/([\da-f-]{36})(?:\/|$)/i),
+      'Lever': () => match(/\/([\da-f-]{36})(?:\/|$)/i),
+      'Workable': () => match(/\/j\/([\da-z]+)(?:\/|$)/i),
+      'SmartRecruiters': () => match(/\/(\d{8,})(?:-|\/|$)/)
+    })[platform]?.() || (/^\d+$/.test(parameter('gh_jid')) ? parameter('gh_jid') : '');
+    if (id) return `${parameter('gh_jid') === id ? 'Greenhouse' : platform}:${id.toLowerCase()}`;
     for (const key of [...url.searchParams.keys()]) {
       if (/^(?:source|src|gh_src|lever-source|jobBoardSource)$/i.test(key)) url.searchParams.delete(key);
     }
@@ -47,15 +57,78 @@ export function postingKey(link) {
   }
 }
 
+const COMPANY_ALIASES = new Map([
+  ['framework', 'framework digital'], ['frameworkdigital', 'framework digital'],
+  ['mjv innovation', 'mjv'], ['mjv technology innovation', 'mjv'],
+  ['mjv technology and innovation', 'mjv'], ['lighthouse', 'lighthouse it'],
+  ['grupo mooven fornax', 'mooven fornax'], ['grupo mooven', 'mooven fornax'],
+  ['vigil', 'txp'], ['vigil global', 'txp'], ['sinqia', 'evertec brasil'],
+  ['evertec', 'evertec brasil'],
+]);
+
+const words = value => normalizeSearchText(value).replace(/[^a-z0-9]+/g, ' ').trim();
+
+function companyKey(company) {
+  const name = words(company).replace(/\b(?:ltda|limitada|incorporated|inc|llc|ltd|s a)$/, '').trim();
+  return COMPANY_ALIASES.get(name) || name;
+}
+
+function roleKey(role) {
+  const title = normalizeSearchText(role)
+    .replace(/^\s*(?:\[(?:job[\s-]*)?\d+\]|(?:job[\s-]*)?\d+\s*[-–—|])\s*[-–—|]?\s*/i, '')
+    .replace(/\b(?:quality assurance|garantia da qualidade|qualidade de software)\b/g, 'qa')
+    .replace(/\b(?:analista de (?:homologacao e )?testes|analista (?:de )?qa|analista de qualidade)\b/g, 'qa analyst')
+    .replace(/\bengenheir[oa] de automacao de testes\b/g, 'qa automation engineer')
+    .replace(/\b(?:engenheir[oa] de testes|engenheir[oa] (?:de )?qa)\b/g, 'qa engineer')
+    .replace(/\b(?:automacao de testes|test automation|automacao|automatizador[ae]?|automatizad[oa])\b/g, 'automation')
+    .replace(/\b(?:senior|sr)\b/g, 'senior').replace(/\b(?:pleno|plena|pl|mid level)\b/g, 'pleno')
+    .replace(/\b(?:junior|jr)\b/g, 'junior')
+    .replace(/\b(?:ia|ai)\b/g, 'ai')
+    .replace(/\b(?:100\s*%\s*)?(?:fully remote|remote first|home ?office|remot[oa]|remote)\b|\b(?:brazil|brasil|latin america|america latina|latam|pj|clt)\b/g, ' ');
+  return [...new Set(words(title).split(' ').filter(word => word && !['pessoa', 'de', 'da', 'em', 'com', 'for', 'in', 'with'].includes(word)))].sort().join(' ');
+}
+
 function jobIdentity(job) {
-  const title = (job.title || job.role || '').replace(/^\[(?:job-)?\d+\]\s*[-–]?\s*/i, '');
-  return normalizeSearchText(job.company + ' ' + title).replace(/[^a-z0-9]+/g, ' ').trim();
+  const company = companyKey(job.company);
+  const role = roleKey(job.title || job.role);
+  return company && role ? company + ':' + role : '';
+}
+
+function postingKeys(job) {
+  const aliases = Array.isArray(job.alternateLinks) ? job.alternateLinks : [];
+  const sourceLinks = String(job.sourceDetail || '').match(/https?:\/\/[^\s<>"|]+/g) || [];
+  return [job.link || job.jobLink, ...aliases, ...sourceLinks].map(value =>
+    postingKey(typeof value === 'string' ? value.replace(/[)\],.;]+$/, '') : value)).filter(Boolean);
+}
+
+function conflicts(first, second) {
+  return first.some(a => {
+    const platform = a.split(':')[0];
+    return a.includes(':') && !a.includes('/') && !['LinkedIn', 'Indeed'].includes(platform)
+      && second.some(b => b.startsWith(platform + ':') && b !== a);
+  });
+}
+
+export function createPostingMatcher(records) {
+  const links = new Map();
+  const identities = new Map();
+  for (const record of records) {
+    const keys = postingKeys(record);
+    for (const key of keys) if (!links.has(key)) links.set(key, record);
+    const identity = jobIdentity(record);
+    if (!identity) continue;
+    if (!identities.has(identity)) identities.set(identity, []);
+    identities.get(identity).push({record, keys});
+  }
+  return job => {
+    const keys = postingKeys(job);
+    for (const key of keys) if (links.has(key)) return links.get(key);
+    return identities.get(jobIdentity(job))?.find(item => !conflicts(keys, item.keys))?.record;
+  };
 }
 
 export function existingPosting(job, records) {
-  const key = postingKey(job.link);
-  return records.find(record => (key && postingKey(record.jobLink) === key)
-    || (job.company && job.title && record.company && record.role && jobIdentity(record) === jobIdentity(job)));
+  return createPostingMatcher(records)(job);
 }
 
 export function parsePostingLinks(input) {
@@ -110,22 +183,41 @@ export function roleSearch(profile, keywords) {
   return {terms: inferredTitles.slice(0, 4), matchesTitle: () => true};
 }
 
-export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, records = [], now = Date.now()} = {}) {
+export function googleJobSearch(profile, preferences, today = localToday()) {
+  const manual = String(preferences.keywords || '').trim();
+  const inferred = roleSearch(profile, '').terms.find(term => ROLE_GROUPS.some(group => group.terms.includes(term)));
+  const term = (manual.split(',')[0] || inferred || '').replace(/["\r\n]/g, '').trim();
+  const period = Math.min(30, preferences.maxAge || 30);
+  const parts = ['("hiring" OR "vaga")', '("Brazil" OR "Brasil" OR "LATAM")'];
+  if (term) parts.push('"' + term + '"');
+  if (preferences.remoteOnly) parts.push('("remote" OR "remoto")');
+  if (preferences.excludeGupy) parts.push('-site:gupy.io', '-site:gupy.com.br');
+  parts.push('after:' + addDays(today, -period));
+  return 'https://www.google.com/search?' + new URLSearchParams({q: parts.join(' ')});
+}
+
+export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, records = [], now = Date.now(), limit = 10} = {}) {
   const {matchesTitle} = roleSearch(profile, preferences.keywords || '');
   const cutoff = now - preferences.maxAge * DAY;
-  const identities = new Set();
+  const identities = new Map();
+  const keys = new Set();
+  const alreadySaved = createPostingMatcher(records);
   const candidates = jobs.filter(job => {
     const age = Date.parse(job.postedAt);
     const expiry = Date.parse(job.expiresAt);
     const identity = jobIdentity(job);
     if (!job.title || !job.company || !job.description || !postingKey(job.link)
       || !matchesTitle(job.title) || !isBrazilEligible(job) || isClosedPosting(job)
-      || /\b(banco de talentos|talent pool|talent community|future roles|future opportunities|candidatura espontanea)\b/.test(normalizeSearchText(job.title))
+      || /\b(banco de talentos|banco de curriculos|talent pool|talent community|future roles|future opportunities|candidatura espontanea)\b/.test(normalizeSearchText(job.title))
       || (preferences.remoteOnly && workMode(job) !== 'remote')
       || (preferences.excludeGupy && (postingPlatform(job.link) === 'Gupy' || job.applicationDestinationUnknown))
       || !Number.isFinite(age) || age < cutoff || age > now || (Number.isFinite(expiry) && expiry <= now)
-      || existingPosting(job, records) || identities.has(identity)) return false;
-    identities.add(identity);
+      || alreadySaved(job)) return false;
+    const postingIds = postingKeys(job);
+    const sameTitle = identities.get(identity) || [];
+    if (postingIds.some(key => keys.has(key)) || sameTitle.some(other => !conflicts(postingIds, other))) return false;
+    identities.set(identity, [...sameTitle, postingIds]);
+    for (const key of postingIds) keys.add(key);
     return true;
   });
   return candidates.map(job => ({
@@ -140,5 +232,5 @@ export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, reco
         || y.matches.length - x.matches.length
         || y.recognizedCoverage - x.recognizedCoverage
         || Date.parse(b.postedAt) - Date.parse(a.postedAt);
-    }).slice(0, 10);
+    }).slice(0, limit);
 }
