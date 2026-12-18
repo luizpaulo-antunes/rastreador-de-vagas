@@ -3,7 +3,7 @@ import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
 import {readPosting} from './job-catalogs.js?v=36';
-import {createJobDiscovery} from './job-discovery-ui.js?v=36';
+import {createJobDiscovery} from './job-discovery-ui.js?v=37';
 import {existingPosting, postingPlatform, workMode} from './job-discovery.js?v=36';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
@@ -855,6 +855,16 @@ function persistDiscoveredJobs(jobs, dateApplied) {
   void flushOutbox();
   render();
   return updated.size;
+}
+
+function discardPendingJob(id) {
+  const record = records.find(item => item.id === id);
+  if (!record || record.status === 'Descartada' || !isPreparingStatus(record.status) || isApplication(record)) return false;
+  const discarded = applicationFormRecord({
+    ...record, status: 'Descartada', nextAction: '', updatedAt: new Date().toISOString()
+  }, record, {today: localToday(), followupDate: ''});
+  saveRecord(discarded);
+  return true;
 }
 
 function deleteRecord(id) {
@@ -2349,6 +2359,7 @@ async function init() {
       getProfile: () => session ? activeProfile() : null,
       getRecords: () => records,
       persist: persistDiscoveredJobs,
+      discard: discardPendingJob,
       prepare: prepareDiscoveredJob,
       suggestResume, openResumes: openResumeLibrary, escapeHtml, formatDate
     });

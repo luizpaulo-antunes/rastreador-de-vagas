@@ -5,7 +5,7 @@ import {normalizeJobLink} from './job-import.js?v=34';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
 
-export function createJobDiscovery({root, mode, getUserId, getProfile, getRecords, persist, prepare, suggestResume, openResumes, escapeHtml, formatDate}) {
+export function createJobDiscovery({root, mode, getUserId, getProfile, getRecords, persist, discard, prepare, suggestResume, openResumes, escapeHtml, formatDate}) {
   const control = part => root.querySelector(`[data-job-${part}]`);
   const search = mode === 'search';
   const applied = mode === 'applied';
@@ -179,13 +179,14 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
             <label class="span-2">Descrição<textarea data-discovery-field="description" rows="4" maxlength="30000">${escapeHtml(job.description)}</textarea></label>
           </div>
         </details>` : ''}
-        ${link || (!applied && !blocked && getProfile()) ? `<div class="discovery-card-actions">
+        ${applied || link || (!blocked && getProfile()) ? `<div class="discovery-card-actions">
           ${link ? `<a class="text-button" href="${link}" target="_blank" rel="noopener noreferrer">Abrir anúncio</a>` : ''}
           ${!applied && !blocked && getProfile() ? '<button type="button" class="text-button" data-discovery-prepare>Ver aderência e carta</button>' : ''}
+          ${applied ? `<button type="button" class="text-button danger-text" data-discovery-discard aria-label="Descartar vaga: ${escapeHtml(title)} — ${escapeHtml(job.company || '')}">Descartar vaga</button>` : ''}
         </div>` : ''}
       </article>`;
     }).join('');
-    if (applied && !items.length && !notice) {
+    if (applied && !items.length) {
       results.innerHTML = '<div class="side-card"><p class="empty-inline">Nenhuma vaga aguardando candidatura.</p><a class="text-button" href="#importar">Importar vagas</a></div>';
     }
     updateActions();
@@ -357,9 +358,16 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     updateActions();
   });
   results.addEventListener('click', event => {
-    const button = event.target.closest('[data-discovery-prepare]');
+    const button = event.target.closest('[data-discovery-prepare], [data-discovery-discard]');
     if (!button) return;
     const job = items[button.closest('[data-discovery-index]').dataset.discoveryIndex];
+    if (applied && button.hasAttribute('data-discovery-discard')) {
+      if (!discard(job.id)) return;
+      notice = 'Vaga descartada. Você pode reabri-la em Vagas por etapa.';
+      status.textContent = notice;
+      status.focus({preventScroll: true});
+      return;
+    }
     if (!job.description?.trim()) {
       status.textContent = 'Adicione a descrição para analisar a aderência e montar a carta.';
       return;
