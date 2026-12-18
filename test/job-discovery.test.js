@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {existingPosting, googleJobSearch, parsePostingLinks, postingKey, rankPostings, SEARCH_DEFAULTS, workMode} from '../job-discovery.js';
+import {existingPosting, googleJobSearch, isSylisionPosting, parsePostingLinks, postingKey, rankPostings, SEARCH_DEFAULTS, workMode} from '../job-discovery.js';
 import {buildUserProfileFromResumeText} from '../user-profile.js';
 
 const profile = buildUserProfileFromResumeText(
@@ -60,6 +60,7 @@ test('atalho do Google usa o cargo, países e recência sem incluir texto do cur
   const url = new URL(googleJobSearch(profile, {...SEARCH_DEFAULTS, keywords: 'Playwright', maxAge: 7}, '2026-12-11'));
   const query = url.searchParams.get('q');
   assert.equal(url.hostname, 'www.google.com');
+  assert.match(query, /-site:sylision\.com -Sylision/);
   assert.match(query, /"hiring".*"Brazil".*"LATAM".*"Playwright"/);
   assert.match(query, /-site:gupy\.io.*after:2026-12-04/);
   assert.doesNotMatch(query, /TypeScript|GitLab/);
@@ -83,4 +84,18 @@ test('ranking retorna até dez posições recentes com evidências e respeita ex
   });
   assert.equal(result.length, 10);
   assert.ok(result.every(job => job.company.startsWith('empresa-') && job.analysis.matches.length >= 3));
+});
+
+test('exclui vagas da Sylision pelo domínio e pela origem em outros portais', () => {
+  const blocked = [
+    vacancy('Cliente confidencial', {link: 'https://www.sylision.com/vagas/1768'}),
+    vacancy('Outro cliente', {alternateLinks: ['https://carreiras.sylision.com/qa']}),
+    vacancy('Confidencial', {sourceDetail: 'Seleção via Sylision'}),
+    vacancy('SYLISION Intelligence', {link: 'https://www.linkedin.com/jobs/view/123456789/'}),
+  ];
+  const eligible = vacancy('Empresa independente', {link: 'https://sylision.com.example.org/qa'});
+  for (const job of blocked) assert.equal(isSylisionPosting(job), true);
+  assert.equal(isSylisionPosting({jobLink: 'https://sylision.com/vagas/1768'}), true);
+  assert.equal(isSylisionPosting(eligible), false);
+  assert.deepEqual(rankPostings([...blocked, eligible], {profile, now}).map(job => job.company), [eligible.company]);
 });

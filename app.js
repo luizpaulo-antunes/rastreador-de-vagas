@@ -2,9 +2,9 @@ import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from '.
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {readPosting} from './job-catalogs.js?v=36';
-import {createJobDiscovery} from './job-discovery-ui.js?v=37';
-import {existingPosting, postingPlatform, workMode} from './job-discovery.js?v=36';
+import {readPosting} from './job-catalogs.js?v=38';
+import {createJobDiscovery} from './job-discovery-ui.js?v=38';
+import {SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingPlatform, workMode} from './job-discovery.js?v=38';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -669,6 +669,13 @@ function submitJob(event) {
   if (!jobForm.reportValidity()) return;
   const record = recordFromForm();
   const latest = records.find(item => item.id === record.id);
+  if (!latest && isSylisionPosting(record)) {
+    const verification = $('#postingVerification');
+    verification.hidden = false;
+    verification.textContent = SYLISION_EXCLUSION;
+    verification.focus();
+    return;
+  }
   const logEvent = !$('#eventEditor').hidden && (editingEventId || $('#eventType').value || event.submitter?.id === 'saveEventBtn');
   const earlier = processEvents(record)[0];
   if (earlier && record.dateApplied && record.dateApplied > earlier.date) {
@@ -825,7 +832,7 @@ function persistDiscoveredJobs(jobs, dateApplied) {
   } else {
     const profile = activeProfile();
     for (const job of jobs) {
-      if (existingPosting(job, records) || existingPosting(job, [...updated.values()])) continue;
+      if (isSylisionPosting(job) || existingPosting(job, records) || existingPosting(job, [...updated.values()])) continue;
       const id = uid();
       const platform = job.platform || postingPlatform(job.link);
       const fit = profile ? analyzeJobDescription(job.description, {profile, title: job.title}).overallScore : null;
@@ -1197,11 +1204,15 @@ function invalidateAnalysis() {
 
 async function fillAnalysisFromImport(files) {
   if (analysisImport || !profileDialog.open || !session || !activeProfile()) return;
+  saveAnalysisDraft();
+  const previousDraft = analysisDraft;
+  if (!files && isSylisionPosting(previousDraft)) {
+    showImportStatus(SYLISION_EXCLUSION, {error: true});
+    return;
+  }
   const controller = new AbortController();
   analysisImport = controller;
   const {signal} = controller;
-  saveAnalysisDraft();
-  const previousDraft = analysisDraft;
   showImportStatus(files ? 'Preparando a leitura dos prints…' : 'Lendo a página da vaga…', {busy: true});
   try {
     const imported = files
@@ -1213,6 +1224,10 @@ async function fillAnalysisFromImport(files) {
     if (signal.aborted) return;
     if (!profileDialog.open || !activeProfile()) {
       clearAnalysisImport();
+      return;
+    }
+    if (isSylisionPosting(imported)) {
+      showImportStatus(SYLISION_EXCLUSION, {error: true});
       return;
     }
     draftBeforeImport = previousDraft;
@@ -2300,6 +2315,11 @@ function setupEvents() {
     render();
   });
   jobForm.addEventListener('submit', submitJob);
+  jobForm.addEventListener('input', event => {
+    if (!['company', 'jobLink', 'sourceDetail'].includes(event.target.name)) return;
+    const verification = $('#postingVerification');
+    if (verification.textContent === SYLISION_EXCLUSION) verification.hidden = true;
+  });
   $('#deleteJobBtn').addEventListener('click', () => deleteRecord($('#id').value));
   $('#authForm').addEventListener('submit', submitAuth);
   $('#toggleAuthMode').addEventListener('click', toggleAuthMode);

@@ -1,6 +1,6 @@
 import {analyzeJobDescription} from './profile-data.js?v=33';
-import {SEARCH_DEFAULTS, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=36';
-import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=36';
+import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=38';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=38';
 import {normalizeJobLink} from './job-import.js?v=34';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
@@ -126,6 +126,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
 
   function reason(job) {
     if (applied) return '';
+    if (isSylisionPosting(job)) return SYLISION_EXCLUSION;
     if (job.error && !job.link) return job.error;
     const duplicate = existingPosting(job, getRecords());
     if (duplicate) return `Já no rastreador · ${duplicate.status}`;
@@ -354,6 +355,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     if (field) {
       job[field] = event.target.value.trim();
       job.analysis = null;
+      if (isSylisionPosting(job)) status.textContent = SYLISION_EXCLUSION;
+      else if (status.textContent === SYLISION_EXCLUSION) status.textContent = notice;
     }
     updateActions();
   });

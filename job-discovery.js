@@ -5,6 +5,7 @@ import {addDays, localToday} from './job-dates.js?v=23';
 const DAY = 86_400_000;
 
 export const SEARCH_DEFAULTS = {remoteOnly: true, excludeGupy: true, maxAge: 45, keywords: ''};
+export const SYLISION_EXCLUSION = 'Vagas da Sylision estão excluídas.';
 
 const ROLE_GROUPS = [
   {ids: ['qa'], title: /\b(qa|sqa|sdet|tester|quality assurance|quality engineering|quality engineer|test engineer|test automation|automation engineer|engineer in test|engenheir[oa] de testes|analista de (?:homologacao e )?testes|analista de qualidade|automacao de testes)\b/, terms: ['QA', 'SDET', 'Quality Assurance', 'Test Automation', 'Analista de Testes']},
@@ -16,8 +17,8 @@ export const normalizeSearchText = value => String(value || '').normalize('NFD')
 
 export function postingPlatform(link) {
   try {
-    const host = new URL(link).hostname;
-    const platforms = {'gupy.io': 'Gupy', 'gupy.com.br': 'Gupy', 'inhire.app': 'InHire', 'quickin.io': 'Quickin', 'recrutei.com.br': 'Recrutei', 'solides.com.br': 'Sólides', 'breezy.hr': 'Breezy', 'greenhouse.io': 'Greenhouse', 'ashbyhq.com': 'Ashby', 'lever.co': 'Lever', 'applytojob.com': 'JazzHR', 'jobicy.com': 'Jobicy', 'linkedin.com': 'LinkedIn', 'indeed.com': 'Indeed', 'smartrecruiters.com': 'SmartRecruiters', 'workable.com': 'Workable'};
+    const host = new URL(link).hostname.replace(/\.$/, '');
+    const platforms = {'gupy.io': 'Gupy', 'gupy.com.br': 'Gupy', 'inhire.app': 'InHire', 'quickin.io': 'Quickin', 'recrutei.com.br': 'Recrutei', 'solides.com.br': 'Sólides', 'breezy.hr': 'Breezy', 'greenhouse.io': 'Greenhouse', 'ashbyhq.com': 'Ashby', 'lever.co': 'Lever', 'applytojob.com': 'JazzHR', 'jobicy.com': 'Jobicy', 'linkedin.com': 'LinkedIn', 'indeed.com': 'Indeed', 'smartrecruiters.com': 'SmartRecruiters', 'workable.com': 'Workable', 'sylision.com': 'Sylision'};
     return Object.entries(platforms).find(([domain]) => host === domain || host.endsWith('.' + domain))?.[1] || host.replace(/^www\./, '');
   } catch {
     return '';
@@ -94,11 +95,21 @@ function jobIdentity(job) {
   return company && role ? company + ':' + role : '';
 }
 
-function postingKeys(job) {
+function postingLinks(job) {
   const aliases = Array.isArray(job.alternateLinks) ? job.alternateLinks : [];
   const sourceLinks = String(job.sourceDetail || '').match(/https?:\/\/[^\s<>"|]+/g) || [];
   return [job.link || job.jobLink, ...aliases, ...sourceLinks].map(value =>
-    postingKey(typeof value === 'string' ? value.replace(/[)\],.;]+$/, '') : value)).filter(Boolean);
+    typeof value === 'string' ? value.trim().replace(/[)\],.;]+$/, '') : value);
+}
+
+export function isSylisionPosting(job) {
+  return [job.company, job.platform, job.postingPlatform, job.source, job.sourceDetail]
+    .some(value => /\bsylision\b/.test(normalizeSearchText(value)))
+    || postingLinks(job).some(link => postingPlatform(link) === 'Sylision');
+}
+
+function postingKeys(job) {
+  return postingLinks(job).map(postingKey).filter(Boolean);
 }
 
 function conflicts(first, second) {
@@ -191,6 +202,7 @@ export function googleJobSearch(profile, preferences, today = localToday()) {
   const parts = ['("hiring" OR "vaga")', '("Brazil" OR "Brasil" OR "LATAM")'];
   if (term) parts.push('"' + term + '"');
   if (preferences.remoteOnly) parts.push('("remote" OR "remoto")');
+  parts.push('-site:sylision.com', '-Sylision');
   if (preferences.excludeGupy) parts.push('-site:gupy.io', '-site:gupy.com.br');
   parts.push('after:' + addDays(today, -period));
   return 'https://www.google.com/search?' + new URLSearchParams({q: parts.join(' ')});
@@ -206,7 +218,7 @@ export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, reco
     const age = Date.parse(job.postedAt);
     const expiry = Date.parse(job.expiresAt);
     const identity = jobIdentity(job);
-    if (!job.title || !job.company || !job.description || !postingKey(job.link)
+    if (!job.title || !job.company || !job.description || isSylisionPosting(job) || !postingKey(job.link)
       || !matchesTitle(job.title) || !isBrazilEligible(job) || isClosedPosting(job)
       || /\b(banco de talentos|banco de curriculos|talent pool|talent community|future roles|future opportunities|candidatura espontanea)\b/.test(normalizeSearchText(job.title))
       || (preferences.remoteOnly && workMode(job) !== 'remote')

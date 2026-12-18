@@ -1,4 +1,4 @@
-import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=36';
+import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=38';
 import {importJobFromLink} from './job-import.js?v=34';
 
 const INHIRE_API = 'https://api.inhire.app/job-posts/public/pages';
