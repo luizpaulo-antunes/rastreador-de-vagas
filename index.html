@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=39">
+  <link rel="stylesheet" href="styles.css?v=40">
 </head>
 <body>
   <div class="app-shell">
@@ -216,11 +216,24 @@
         </section>
       </section>
 
-      <section class="app-page" data-page="companies" aria-labelledby="companiesTitle" hidden>
+      <section class="app-page companies-page" data-page="companies" aria-labelledby="companiesTitle" hidden>
         <div class="page-heading"><h2 id="companiesTitle" tabindex="-1">Empresas</h2></div>
-        <label class="company-search">Buscar empresa<input id="companySearch" type="search" placeholder="Nome da empresa"></label>
-        <p id="companySummary" class="report-note" role="status"></p>
-        <div id="companyCards" class="company-grid"></div>
+        <div id="companyMetrics" class="company-metrics" aria-label="Resumo das candidaturas"></div>
+        <div id="companyWorkspace" class="company-workspace" data-detail-open="false">
+          <section class="company-directory" aria-label="Lista de empresas">
+            <label class="company-search"><span class="sr-only">Buscar empresa</span>
+              <input id="companySearch" type="search" placeholder="Buscar empresa">
+            </label>
+            <select id="companyFilter" aria-label="Filtrar empresas por retorno">
+              <option value="all">Todas as empresas</option>
+              <option value="replied">Com retorno</option>
+              <option value="unanswered">Sem retorno</option>
+            </select>
+            <p id="companySummary" role="status"></p>
+            <div id="companyCards" class="company-list"></div>
+          </section>
+          <section id="companyDetail" class="company-detail" aria-label="Candidaturas da empresa"></section>
+        </div>
       </section>
 
       <section class="search-report" id="searchReport" data-page="insights" aria-labelledby="reportTitle" hidden>
@@ -704,6 +717,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=39"></script>
+  <script type="module" src="app.js?v=40"></script>
 </body>
 </html>
