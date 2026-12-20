@@ -194,7 +194,7 @@ export function roleSearch(profile, keywords) {
   return {terms: inferredTitles.slice(0, 4), matchesTitle: () => true};
 }
 
-export function googleJobSearch(profile, preferences, today = localToday()) {
+export function googleJobSearch(profile, preferences, today = localToday(), site = '') {
   const manual = String(preferences.keywords || '').trim();
   const inferred = roleSearch(profile, '').terms.find(term => ROLE_GROUPS.some(group => group.terms.includes(term)));
   const term = (manual.split(',')[0] || inferred || '').replace(/["\r\n]/g, '').trim();
@@ -204,6 +204,7 @@ export function googleJobSearch(profile, preferences, today = localToday()) {
   if (preferences.remoteOnly) parts.push('("remote" OR "remoto")');
   parts.push('-site:sylision.com', '-Sylision');
   if (preferences.excludeGupy) parts.push('-site:gupy.io', '-site:gupy.com.br');
+  if (site) parts.push('site:' + site);
   parts.push('after:' + addDays(today, -period));
   return 'https://www.google.com/search?' + new URLSearchParams({q: parts.join(' ')});
 }

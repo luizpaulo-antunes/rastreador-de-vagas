@@ -1,6 +1,6 @@
 import {analyzeJobDescription} from './profile-data.js?v=33';
-import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=38';
-import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=38';
+import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=42';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=42';
 import {normalizeJobLink} from './job-import.js?v=34';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
@@ -98,7 +98,10 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       items = currentItems();
       draw();
     }
-    if (search) refresh();
+    if (search) {
+      updateRecruiterLinks();
+      refresh();
+    }
   }
 
   function searchItems() {
@@ -324,6 +327,20 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     draw();
   }
 
+  function updateRecruiterLinks() {
+    const site = new URL(control('recruiter').value);
+    control('recruiter-site').href = site.href;
+    const link = control('recruiter-search');
+    link.hidden = site.hostname === 'lnkd.in';
+    if (link.hidden) link.removeAttribute('href');
+    else link.href = googleJobSearch(getProfile(), prefs(), undefined, site.host + site.pathname.replace(/\/$/, ''));
+  }
+
+  if (search) {
+    control('recruiter').addEventListener('change', updateRecruiterLinks);
+    control('form').addEventListener('input', updateRecruiterLinks);
+    control('recruiter-search').addEventListener('click', updateRecruiterLinks);
+  }
   control('form')?.addEventListener('submit', load);
   control('google')?.addEventListener('click', event => {
     event.currentTarget.href = googleJobSearch(getProfile(), prefs());
