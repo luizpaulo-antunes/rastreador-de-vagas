@@ -286,7 +286,7 @@ button:disabled { opacity: .58; cursor: not-allowed; transform: none !important;
 .full { width: 100%; }
 .danger-text { color: var(--danger); }
 
-.app-nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 25; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-height: calc(64px + var(--safe-bottom)); padding: 5px 4px var(--safe-bottom); border-top: 1px solid var(--line); background: var(--surface); }
+.app-nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 25; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); min-height: calc(64px + var(--safe-bottom)); padding: 5px 4px var(--safe-bottom); border-top: 1px solid var(--line); background: var(--surface); }
 .nav-item { display: grid; place-items: center; align-content: center; gap: 3px; min-width: 0; min-height: 54px; padding: 3px 2px; border-radius: 12px; color: var(--ink-secondary); font-size: .6875rem; font-weight: 720; text-decoration: none; }
 .nav-item svg { width: 22px; height: 22px; }
 .nav-item span { max-width: 100%; overflow-wrap: anywhere; text-align: center; }
@@ -577,3 +577,16 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
   .discovery-layout { grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr); }
   .toast { bottom: 24px; }
 }
+
+.company-search { max-width: 32rem; }
+.company-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; gap: 16px; }
+.company-card { min-width: 0; overflow-wrap: anywhere; }
+.company-card h3 { margin: 0; }
+.company-card small, .company-history time { color: var(--ink-secondary); }
+.company-jobs { list-style: none; padding: 0; margin: 12px 0 0; }
+.company-job { border-top: 1px solid var(--line); padding-block: 6px 12px; }
+.company-job > button { min-height: 44px; text-align: start; }
+.company-job > small { display: block; }
+.company-history { margin: 10px 0 0; padding-inline-start: 20px; font-size: .875rem; }
+.company-history li + li { margin-top: 8px; }
+.company-history p { margin: 3px 0; white-space: pre-line; }

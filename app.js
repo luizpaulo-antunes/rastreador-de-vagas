@@ -116,7 +116,7 @@ let activeView = 'dashboard';
 
 const VIEW_HASHES = {
   dashboard: '#inicio', search: '#buscar', import: '#importar', pipeline: '#candidaturas',
-  applied: '#registrar-envios', followups: '#follow-ups', insights: '#resultados'
+  applied: '#registrar-envios', followups: '#follow-ups', insights: '#resultados', companies: '#empresas'
 };
 
 function saveLocalRecords() {
@@ -513,12 +513,58 @@ function updateFilterCount() {
   $('#filterCount').textContent = count;
 }
 
+function companyJobRow(record) {
+  const prior = record.processBaseline || record;
+  const history = processEvents(record).reverse().map(event => {
+    const detail = [EVENT_TYPES[event.type].label, event.stage, event.reason].filter(Boolean).join(' · ');
+    return `<li><time datetime="${event.date}">${formatDate(event.date)}</time> · ${escapeHtml(detail)}
+      ${event.note ? `<p>${escapeHtml(event.note)}</p>` : ''}</li>`;
+  });
+  if (['Resposta positiva', 'Resposta negativa'].includes(prior.response) || prior.status === 'Confirmação recebida') {
+    const previous = [prior.status === 'Confirmação recebida' && prior.status,
+      ['Resposta positiva', 'Resposta negativa'].includes(prior.response) && prior.response].filter(Boolean).join(' · ');
+    history.push(`<li>${validDate(prior.responseDate) ? formatDate(prior.responseDate) + ' · ' : ''}${escapeHtml(previous)}</li>`);
+  }
+  return `<li class="company-job"><button class="text-button" type="button" data-edit-id="${escapeHtml(record.id)}">${escapeHtml(record.role || 'Vaga sem título')}</button>
+    <small>${validDate(record.dateApplied) ? 'Envio em ' + formatDate(record.dateApplied) : 'Data de envio não informada'} · ${escapeHtml(record.status || 'Aplicada')}</small>
+    ${history.length ? `<ul class="company-history" aria-label="Histórico da candidatura">${history.join('')}</ul>`
+      : `<p class="report-note">${resultFacts(record, localToday()).replied ? 'Retorno registrado sem histórico detalhado.' : 'Nenhum retorno registrado.'}</p>`}</li>`;
+}
+
+function renderCompanies() {
+  if (activeView !== 'companies') {
+    $('#companyCards').replaceChildren();
+    $('#companySummary').textContent = '';
+    return;
+  }
+  const groups = new Map();
+  const query = $('#companySearch').value.trim().toLocaleLowerCase('pt-BR');
+  for (const record of applicationRecords(records)) {
+    const name = String(record.company || '').trim().replace(/\s+/g, ' ') || 'Empresa não informada';
+    const key = name.toLocaleLowerCase('pt-BR');
+    if (!key.includes(query)) continue;
+    if (!groups.has(key)) groups.set(key, {name, jobs: []});
+    groups.get(key).jobs.push(record);
+  }
+  const companies = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  $('#companySummary').textContent = companies.length
+    ? `${companies.length} ${companies.length === 1 ? 'empresa' : 'empresas'} com candidatura`
+    : query ? 'Nenhuma empresa encontrada para essa busca.' : 'As empresas aparecerão aqui quando você registrar um envio.';
+  $('#companyCards').innerHTML = companies.map(({name, jobs}) => {
+    jobs.sort((a, b) => String(b.dateApplied || '').localeCompare(String(a.dateApplied || '')));
+    return `<article class="side-card company-card"><h3>${escapeHtml(name)}</h3>
+      <small>${jobs.length} ${jobs.length === 1 ? 'candidatura' : 'candidaturas'}</small>
+      <ul class="company-jobs">${jobs.map(companyJobRow).join('')}</ul></article>`;
+  }).join('');
+}
+
 function render() {
   const followups = records.filter(hasPendingFollowup).sort((a, b) => a.followupDate.localeCompare(b.followupDate));
   renderMetrics(followups);
   renderJobs();
   $('#followupList').innerHTML = followupRows(followups);
   renderDashboard(followups);
+  renderCompanies();
   renderSearchReport();
   updateFilterCount();
   jobDiscovery.search?.refresh();
@@ -1538,6 +1584,7 @@ function switchDataContext(nextSession) {
   profileSyncPending = false;
   authoritativeResumeState = null;
   Object.values(jobDiscovery).forEach(page => page.reset());
+  renderCompanies();
   jobDiscovery[activeView]?.activate();
   invalidateAnalysis();
   clearAnalysisImport();
@@ -2193,6 +2240,7 @@ function showViewFromLocation({focus = false} = {}) {
     if (active) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
+  renderCompanies();
   jobDiscovery[activeView]?.activate();
   if (!focus) return;
   $('main > [data-page]:not([hidden]) h2[tabindex="-1"]')?.focus({preventScroll: true});
@@ -2298,6 +2346,7 @@ function setupEvents() {
   });
   $('#clearFilters').addEventListener('click', clearJobFilters);
   $('#emptyClearFiltersBtn').addEventListener('click', clearJobFilters);
+  $('#companySearch').addEventListener('input', renderCompanies);
   $('#searchFilter').addEventListener('input', renderJobs);
   for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).addEventListener('change', render);
   $('#mainContent').addEventListener('click', event => {
