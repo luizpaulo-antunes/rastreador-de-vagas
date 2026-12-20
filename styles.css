@@ -587,37 +587,11 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
 .company-metrics strong { font-size: clamp(1.4rem, 2.4vw, 2rem); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
 .company-metrics span { color: var(--ink-secondary); font-size: .8125rem; line-height: 1.4; }
 
-.company-workspace { overflow: clip; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); }
-.company-directory, .company-detail { min-width: 0; }
-.company-directory { padding: 16px 10px 10px; background: var(--surface); }
-.company-search { display: block; position: relative; margin: 0 4px 8px; color: var(--ink-secondary); font-size: .8125rem; }
-.company-search input { width: 100%; min-height: 44px; padding-inline-start: 38px; }
-.company-search::before, .company-search::after { content: ''; position: absolute; pointer-events: none; color: var(--ink-tertiary); }
-.company-search::before { width: 10px; height: 10px; inset-inline-start: 14px; top: calc(50% - 7px); border: 1.5px solid; border-radius: 50%; }
-.company-search::after { width: 7px; height: 1.5px; inset-inline-start: 24px; top: calc(50% + 5px); background: currentColor; transform: rotate(45deg); }
-.company-directory #companyFilter { width: calc(100% - 8px); min-height: 44px; margin-inline: 4px; background-color: var(--surface); }
-.company-directory #companySummary { margin: 14px 8px 8px; color: var(--ink-secondary); font-size: .8125rem; }
-.company-list { display: grid; gap: 2px; }
-.company-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 9px 12px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; text-align: start; cursor: pointer; }
-.company-entry:is(:hover, :focus-visible) { background: var(--surface-soft); }
-.company-entry[aria-pressed="true"] { border-color: var(--accent-border); background: var(--accent-surface); }
-.company-entry-copy { display: grid; gap: 3px; min-width: 0; }
-.company-entry-copy strong { font-size: .9375rem; line-height: 1.35; overflow-wrap: anywhere; }
-.company-entry-copy small, .company-profile small { color: var(--ink-secondary); font-size: .8125rem; line-height: 1.4; }
-.company-chevron { color: var(--ink-tertiary); font-size: 1.125rem; }
-.company-chevron:is(svg), .company-chevron svg { width: 16px; height: 16px; }
-.company-entry[aria-pressed="true"] .company-chevron { color: var(--accent-strong); }
 .company-avatar { display: grid; place-items: center; flex: none; width: 36px; aspect-ratio: 1; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 10px; color: var(--accent-strong); background: var(--accent-surface); font-size: .8125rem; font-weight: 750; letter-spacing: -.025em; }
 .company-avatar[data-tone="1"] { color: var(--purple); background: var(--purple-surface); }
 .company-avatar[data-tone="2"] { color: var(--success); background: var(--success-surface); }
 .company-avatar[data-tone="3"] { color: var(--warning); background: var(--warning-surface); }
 
-.company-detail { padding: 0 var(--panel-inset) 24px; overflow-wrap: anywhere; }
-.company-back { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0; border: 0; background: transparent; color: var(--accent-strong); font-weight: 650; cursor: pointer; }
-.company-profile { display: flex; align-items: center; gap: 16px; margin-inline: calc(-1 * var(--panel-inset)); padding: 24px var(--panel-inset); border-block-end: 1px solid var(--line); background: linear-gradient(110deg, color-mix(in srgb, var(--accent-surface) 53%, var(--surface-raised)), var(--surface-raised) 85%); }
-.company-profile .company-avatar { width: clamp(48px, 5vw, 64px); border-radius: 15px; font-size: clamp(1.125rem, 2vw, 1.5rem); }
-.company-profile h3 { margin: 0 0 4px; font-size: clamp(1.4rem, 3vw, 2.25rem); line-height: 1.15; letter-spacing: -.04em; }
-.company-section-title { margin: 24px 0 0; color: var(--ink-secondary); font-size: .8125rem; font-weight: 700; }
 .company-jobs { list-style: none; margin: 0; padding: 0; }
 .company-job { padding-block: 14px 20px; }
 .company-job + .company-job { border-block-start: 1px solid var(--line); }
@@ -633,33 +607,28 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
 .company-history time, .company-history li > span { color: var(--ink-secondary); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .company-history strong { font-size: .875rem; line-height: 1.45; }
 .company-history p { margin: 4px 0 0; color: var(--ink-secondary); font-size: .875rem; line-height: 1.5; white-space: pre-line; }
-.company-empty { margin: 0; padding: 28px 8px; color: var(--ink-secondary); font-size: .9375rem; line-height: 1.5; }
-.company-workspace :is(button, input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-@media (max-width: 759px) {
-  .company-workspace[data-detail-open="true"] .company-directory,
-  .company-workspace[data-detail-open="false"] .company-detail { display: none; }
-  .company-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .company-metrics > div { padding-inline-end: 6px; }
-  .company-profile { padding-block: 18px; }
-  .company-role { flex-basis: 100%; }
-}
-@media (min-width: 760px) {
-  .company-workspace { display: grid; grid-template-columns: clamp(260px, 31%, 358px) minmax(0, 1fr); align-items: stretch; }
-  .company-directory { display: flex; flex-direction: column; max-height: min(74vh, 760px); min-height: 380px; border-inline-end: 1px solid var(--line); }
-  .company-list { overflow-y: auto; align-content: start; padding: 4px; scrollbar-width: thin; }
-  .company-back { display: none; }
-  .company-profile { padding-block: 32px; }
-  .company-section-title { margin-top: 28px; }
-  .company-job { padding-block: 14px 24px; }
-  .company-history li { grid-template-columns: minmax(5.5rem, auto) 1fr; align-items: baseline; gap: 12px; }
-}
-
-@media (min-width: 980px) {
-  .companies-page { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; }
-  .companies-page .page-heading, .companies-page .company-metrics { margin: 0; }
-  .company-metrics > div:last-child { padding-inline-end: 0; }
-  .company-workspace { grid-column: 1 / -1; }
+.company-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; gap:12px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); padding:16px; }
+.company-tools label { min-width:0; }
+.company-extra { grid-column:1/-1; }
+.company-extra summary, .company-log summary { cursor:pointer; color:var(--accent-strong); font-size:.875rem; font-weight:650; padding-block:6px; }
+.company-extra > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:12px; padding-block:10px; }
+#companyClear { justify-self:start; }
+#companySummary { color:var(--ink-secondary); }
+.company-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr)); align-items:start; gap:16px; margin-top:16px; }
+.company-card { min-width:0; overflow-wrap:anywhere; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); overflow:hidden; }
+.company-card header { display:flex; gap:12px; align-items:center; padding:16px; border-bottom:1px solid var(--line); background:var(--surface-soft); }
+.company-card h3 { margin:0; font-size:1.1rem; }
+.company-card small,.company-state > span { color:var(--ink-secondary); font-size:.8125rem; }
+.company-jobs { padding:0 16px; }
+.company-job { padding:10px 0 16px; }
+.company-state { display:flex; gap:8px; align-items:center; margin:8px 0; }
+.company-role { width:100%; }
+.company-log { margin-top:8px; }
+@media (max-width:640px) {
+  .company-tools { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .company-tools > label:first-child { grid-column:1/-1; }
+  .company-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
 @media (max-width: 400px) {
   .app-nav { padding-inline: 0; }

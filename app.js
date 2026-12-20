@@ -113,7 +113,6 @@ let editingEventId = '';
 let emailJobId = '';
 const jobDiscovery = {};
 let activeView = 'dashboard';
-let selectedCompany = '';
 
 const VIEW_HASHES = {
   dashboard: '#inicio', search: '#buscar', import: '#importar', pipeline: '#candidaturas',
@@ -183,6 +182,15 @@ function setupSelects() {
   for (const key of ['status', 'source', 'priority', 'resumeUsed', 'contract', 'currency']) populateSelect(key, OPTIONS[key]);
   $('#eventType').innerHTML = '<option value="">Escolha o tipo</option>' + Object.entries(EVENT_TYPES)
     .map(([type, {label}]) => `<option value="${type}">${label}</option>`).join('');
+  populateSelect('companyStatus', OPTIONS.status, 'Todas as situações');
+  populateSelect('companyResponse', OPTIONS.response, 'Todas as respostas');
+  populateSelect('companySource', OPTIONS.source, 'Todas as origens');
+  populateSelect('companyPriority', OPTIONS.priority, 'Todas as prioridades');
+  populateSelect('companyRejectionStage', REJECTION_STAGES, 'Todas as etapas');
+  populateSelect('companyRejectionReason', REJECTION_REASONS, 'Todos os motivos');
+  $('#companyFilter').replaceChildren(new Option('Todo o histórico', ''), new Option('Sem retorno registrado', 'none'),
+    new Option('Com retorno registrado', 'received'), ...REPORT_COUNTS.map(([key, label]) => new Option(label, key)),
+    new Option(EVENT_TYPES.reopened.label, 'reopened'));
   populateSelect('eventReason', REJECTION_REASONS, 'Não informado');
 }
 
@@ -526,11 +534,15 @@ function companyHistoryItem(date, label, note) {
   return `<li>${when}<div><strong>${escapeHtml(label)}</strong>${note ? `<p>${escapeHtml(note)}</p>` : ''}</div></li>`;
 }
 
-function companyJobRow(record) {
+function companyJobRow(record, facts) {
   const prior = record.processBaseline || record;
   const events = processEvents(record).reverse();
-  const history = events.map(event => companyHistoryItem(event.date,
-    [EVENT_TYPES[event.type].label, event.stage, event.reason].filter(Boolean).join(' · '), event.note));
+  const history = events.map(event => {
+    const label = event.type === 'rejected' && event.stage
+      ? (event.stage === 'Aplicada' ? 'Rejeição antes de avançar' : 'Rejeição na etapa de ' + event.stage)
+      : [EVENT_TYPES[event.type].label, event.stage].filter(Boolean).join(' · ');
+    return companyHistoryItem(event.date, [label, event.reason].filter(Boolean).join(' · '), event.note);
+  });
   const legacy = [prior.status === 'Confirmação recebida' && prior.status,
     ['Resposta positiva', 'Resposta negativa'].includes(prior.response) && prior.response].filter(Boolean).join(' · ');
   const legacyCovered = events.some(event => validDate(prior.responseDate) && event.date === prior.responseDate
@@ -538,60 +550,64 @@ function companyJobRow(record) {
       || legacy === 'Confirmação recebida' && event.type === 'confirmation'));
   if (legacy && !legacyCovered) history.push(companyHistoryItem(prior.responseDate, legacy));
   const status = record.status || 'Aplicada';
-  return `<li class="company-job"><div class="company-job-heading">
-    <button class="company-role" type="button" data-edit-id="${escapeHtml(record.id)}">${escapeHtml(record.role || 'Vaga sem título')}</button>
-    <span class="chip ${statusTone(status)}">${escapeHtml(status)}</span></div>
-    <p class="company-sent">${validDate(record.dateApplied) ? 'Enviada em ' + formatDate(record.dateApplied) : 'Data de envio não informada'}</p>
-    ${history.length ? `<ul class="company-history" aria-label="Histórico da candidatura">${history.join('')}</ul>`
-      : `<p class="company-sent">${resultFacts(record, localToday()).replied ? 'Retorno sem detalhes registrados' : 'Sem retorno registrado'}</p>`}</li>`;
+  return `<li class="company-job"><button class="company-role" type="button" data-edit-id="${escapeHtml(record.id)}">${escapeHtml(record.role || 'Vaga sem título')}</button>
+    <p class="company-sent">${validDate(record.dateApplied) ? 'Enviada em ' + formatDate(record.dateApplied) : 'Envio sem data registrada'}</p>
+    <div class="company-state"><span>Situação atual</span><strong class="chip ${statusTone(status)}">${escapeHtml(status)}</strong></div>
+    ${history.length ? `<ul class="company-history" aria-label="Última atualização">${history[0]}</ul>`
+      : `<p class="company-sent">${facts.replied || facts.confirmations ? 'Retorno registrado sem detalhes.' : 'Sem retorno registrado.'}</p>`}
+    ${history.length > 1 ? `<details class="company-log"><summary>Histórico anterior (${history.length - 1})</summary><ul class="company-history">${history.slice(1).join('')}</ul></details>` : ''}
+    </li>`;
 }
 
 function renderCompanies() {
+  const cards = $('#companyCards');
   if (activeView !== 'companies') {
-    $('#companyCards').replaceChildren();
-    $('#companyDetail').replaceChildren();
+    cards.replaceChildren();
     return;
   }
-  const groups = new Map();
-  const applied = applicationRecords(records);
-  const today = localToday();
   const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
   const query = normalize($('#companySearch').value.trim());
   const filter = $('#companyFilter').value;
+  const status = $('#companyStatus').value;
+  const response = $('#companyResponse').value;
+  const source = $('#companySource').value;
+  const priority = $('#companyPriority').value;
+  const stage = $('#companyRejectionStage').value;
+  const reason = $('#companyRejectionReason').value;
+  const from = $('#companyFrom').value;
+  const to = $('#companyTo').value;
+  const applied = applicationRecords(records);
+  const today = localToday();
+  $('#companyClear').hidden = ![query, filter, status, response, source, priority, stage, reason, from, to].some(Boolean);
+  const groups = new Map();
+  let count = 0;
   let replies = 0;
   for (const record of applied) {
     const name = String(record.company || '').trim().replace(/\s+/g, ' ') || 'Empresa não informada';
+    if (!normalize(name).includes(query) || (status && status !== (record.status || 'Aplicada'))) continue;
+    if ((response && record.response !== response) || (source && record.source !== source) || (priority && record.priority !== priority)) continue;
+    const sent = validDate(record.dateApplied);
+    if ((from && (!sent || sent < from)) || (to && (!sent || sent > to))) continue;
+    const facts = resultFacts(record, today);
+    const received = facts.replied || facts.confirmations;
+    if (filter && !(filter === 'received' ? received : filter === 'none' ? !received
+      : filter === 'reopened' ? processEvents(record).some(e => e.type === 'reopened') : facts[filter])) continue;
+    if ((stage || reason) && !processEvents(record).some(e => e.type === 'rejected' && (!stage || e.stage === stage) && (!reason || e.reason === reason))) continue;
     const key = name.toLocaleLowerCase('pt-BR');
-    if (!groups.has(key)) groups.set(key, {key, name, jobs: [], replies: 0});
-    const group = groups.get(key);
-    group.jobs.push(record);
-    if (resultFacts(record, today).replied) { group.replies++; replies++; }
+    if (!groups.has(key)) groups.set(key, {name, jobs: []});
+    groups.get(key).jobs.push({record, facts});
+    count++;
+    if (received) replies++;
   }
-  $('#companyMetrics').innerHTML = [[groups.size, 'Empresas'], [applied.length, 'Candidaturas'], [replies, 'Candidaturas com retorno']]
-    .map(([count, label]) => `<div><strong>${count}</strong><span>${label}</span></div>`).join('');
-  const visible = [...groups.values()].filter(group => normalize(group.name).includes(query)
-    && (filter === 'all' || (filter === 'replied') === (group.replies > 0)))
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  const group = visible.find(item => item.key === selectedCompany) || visible[0];
-  selectedCompany = group?.key || '';
-  if (!group) $('#companyWorkspace').dataset.detailOpen = 'false';
-  $('#companySummary').textContent = visible.length ? `${visible.length} ${visible.length === 1 ? 'empresa' : 'empresas'}`
-    : groups.size ? 'Nenhuma empresa corresponde à busca.' : 'As empresas aparecerão aqui após o primeiro envio.';
-  const countLabel = n => n === 1 ? '1 candidatura' : n + ' candidaturas';
-  $('#companyCards').innerHTML = visible.map(item => `<button class="company-entry" type="button" data-company-key="${escapeHtml(item.key)}"
-      aria-pressed="${item.key === selectedCompany}" aria-controls="companyDetail">${companyAvatar(item.name)}
-      <span class="company-entry-copy"><strong>${escapeHtml(item.name)}</strong><small>${countLabel(item.jobs.length)}${item.replies ? ' · ' + item.replies + ' com retorno' : ''}</small></span>
-      <span class="company-chevron" aria-hidden="true">›</span></button>`).join('');
-  if (!group) {
-    $('#companyDetail').innerHTML = '<p class="company-empty">Nenhuma empresa para exibir.</p>';
-    return;
-  }
-  group.jobs.sort((a, b) => String(b.dateApplied || '').localeCompare(String(a.dateApplied || '')));
-  $('#companyDetail').innerHTML = `<button class="company-back" type="button">‹ Voltar à lista</button>
-    <header class="company-profile">${companyAvatar(group.name)}<div><h3 tabindex="-1">${escapeHtml(group.name)}</h3>
-    <small>${countLabel(group.jobs.length)} · ${group.replies ? group.replies + ' com retorno' : 'Sem retorno'}</small></div></header>
-    <h4 class="company-section-title">Candidaturas</h4>
-    <ol class="company-jobs">${group.jobs.map(companyJobRow).join('')}</ol>`;
+  $('#companyMetrics').innerHTML = [[groups.size, 'Empresas'], [count, 'Candidaturas'], [replies, 'Com retorno registrado']]
+    .map(([n, label]) => `<div><strong>${n}</strong><span>${label}</span></div>`).join('');
+  $('#companySummary').textContent = from && to && from > to ? 'A data final deve ser igual ou posterior à inicial.' : groups.size ? '' : applied.length ? 'Nenhuma candidatura corresponde aos filtros.' : 'As empresas aparecerão aqui após o primeiro envio.';
+  cards.innerHTML = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(group => {
+    group.jobs.sort((a, b) => String(b.record.dateApplied || '').localeCompare(String(a.record.dateApplied || '')));
+    return `<article class="company-card"><header>${companyAvatar(group.name)}<div><h3>${escapeHtml(group.name)}</h3>
+      <small>${group.jobs.length} ${group.jobs.length === 1 ? 'candidatura' : 'candidaturas'}</small></div></header>
+      <ul class="company-jobs">${group.jobs.map(({record, facts}) => companyJobRow(record, facts)).join('')}</ul></article>`;
+  }).join('');
 }
 
 function render() {
@@ -1608,10 +1624,7 @@ function switchDataContext(nextSession) {
     : null;
   const nextUserId = nextAccount?.id || null;
   if (userStorage.activeUserId === nextUserId) return false;
-  selectedCompany = '';
-  $('#companySearch').value = '';
-  $('#companyFilter').value = 'all';
-  $('#companyWorkspace').dataset.detailOpen = 'false';
+  $('#companyFilters').reset();
   const snapshot = userStorage.switchUser(nextAccount);
   records = snapshot.records;
   outbox = snapshot.outbox;
@@ -2386,20 +2399,12 @@ function setupEvents() {
   });
   $('#clearFilters').addEventListener('click', clearJobFilters);
   $('#emptyClearFiltersBtn').addEventListener('click', clearJobFilters);
-  $('#companySearch').addEventListener('input', renderCompanies);
-  $('#companyFilter').addEventListener('change', renderCompanies);
-  $('#companyCards').addEventListener('click', event => {
-    const button = event.target.closest('[data-company-key]');
-    if (!button) return;
-    selectedCompany = button.dataset.companyKey;
-    $('#companyWorkspace').dataset.detailOpen = 'true';
+  $('#companyFilters').addEventListener('input', renderCompanies);
+  $('#companyFilters').addEventListener('submit', event => event.preventDefault());
+  $('#companyClear').addEventListener('click', () => {
+    $('#companyFilters').reset();
     renderCompanies();
-    $('#companyDetail h3')?.focus({preventScroll: !matchMedia('(max-width: 759px)').matches});
-  });
-  $('#companyDetail').addEventListener('click', event => {
-    if (!event.target.closest('.company-back')) return;
-    $('#companyWorkspace').dataset.detailOpen = 'false';
-    $('#companyCards [aria-pressed="true"]')?.focus();
+    $('#companySearch').focus();
   });
   $('#searchFilter').addEventListener('input', renderJobs);
   for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).addEventListener('change', render);
