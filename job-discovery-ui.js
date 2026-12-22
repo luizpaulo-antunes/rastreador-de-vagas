@@ -127,12 +127,15 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     draw();
   }
 
-  function reason(job) {
+  function matchingRecord(job) {
+    return applied ? undefined : existingPosting(job, getRecords());
+  }
+
+  function reason(job, duplicate = matchingRecord(job)) {
     if (applied) return '';
     if (isSylisionPosting(job)) return SYLISION_EXCLUSION;
     if (job.error && !job.link) return job.error;
-    const duplicate = existingPosting(job, getRecords());
-    if (duplicate) return `Já no rastreador · ${duplicate.status}`;
+    if (duplicate) return `Já no rastreador · Situação atual: ${duplicate.status || 'Não informada'}`;
     if (isClosedPosting(job) || Date.parse(job.expiresAt) <= Date.now()) return 'Candidatura encerrada ou prazo expirado';
     const options = prefs();
     if (options.excludeGupy && (job.platform === 'Gupy' || job.applicationDestinationUnknown)) return 'Excluída pelo filtro de plataforma';
@@ -156,7 +159,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   function draw() {
     const opened = new Set([...results.querySelectorAll('details[open]')].map(element => element.closest('[data-discovery-index]').dataset.discoveryIndex));
     results.innerHTML = items.map((job, index) => {
-      const blocked = reason(job);
+      const duplicate = matchingRecord(job);
+      const blocked = reason(job, duplicate);
       const link = safeLink(job.link);
       const analysis = job.analysis;
       const fit = analysis && (analysis.overallScore === null ? 'Aderência parcial' : 'Aderência ' + analysis.overallScore + '%');
@@ -164,11 +168,12 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       const matches = analysis?.matches.slice(0, 4).map(item => item.label).join(', ');
       const resume = !applied && !blocked && suggestResume(job.description || '');
       const needsReview = !search && !applied && link && !blocked;
-      const title = job.title || (blocked ? (job.platform ? 'Anúncio na ' + job.platform : 'Link indisponível') : 'Vaga a completar');
+      const title = duplicate?.role || job.title || (blocked ? (job.platform ? 'Anúncio na ' + job.platform : 'Link indisponível') : 'Vaga a completar');
+      const company = duplicate?.company || job.company;
       return `<article class="discovery-card" data-discovery-index="${index}">
         <label class="discovery-check discovery-card-title">
           <input type="checkbox" data-discovery-select ${job.selected && !blocked ? 'checked' : ''} ${blocked ? 'disabled' : ''}>
-          <span><strong>${escapeHtml(title)}</strong>${job.company ? `<span>${escapeHtml(job.company)}</span>` : ''}</span>
+          <span><strong>${escapeHtml(title)}</strong>${company ? `<span>${escapeHtml(company)}</span>` : ''}</span>
         </label>
         <p class="report-note">${escapeHtml(blocked || metadata(job))}</p>
         ${job.error && needsReview ? `<p class="discovery-row-error">${escapeHtml(job.error)} Preencha os dados abaixo.</p>` : ''}

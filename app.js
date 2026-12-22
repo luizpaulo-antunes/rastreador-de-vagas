@@ -3,8 +3,8 @@ import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
 import {readPosting} from './job-catalogs.js?v=42';
-import {createJobDiscovery} from './job-discovery-ui.js?v=44';
-import {SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingPlatform, workMode} from './job-discovery.js?v=42';
+import {createJobDiscovery} from './job-discovery-ui.js?v=45';
+import {SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=42';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -621,6 +621,7 @@ function render() {
   updateFilterCount();
   jobDiscovery.search?.refresh();
   if (activeView === 'applied') jobDiscovery.applied?.activate();
+  if (profileDialog.open) refreshAnalysisDuplicate();
 }
 
 function renderJobProcess(record) {
@@ -718,6 +719,7 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
   const checkedOn = validDate(record?.postingCheckedAt?.slice(0, 10));
   const publishedOn = validDate(record?.postingDate);
   const verification = $('#postingVerification');
+  delete verification.dataset.error;
   verification.hidden = !checkedOn && !publishedOn;
   const verificationText = checkedOn && (record.postingVerification === 'published'
     ? `Constava na lista pública de vagas ativas em ${formatDate(checkedOn)}.`
@@ -767,10 +769,16 @@ function submitJob(event) {
   if (!jobForm.reportValidity()) return;
   const record = recordFromForm();
   const latest = records.find(item => item.id === record.id);
-  if (!latest && isSylisionPosting(record)) {
+  const duplicate = record.jobLink !== latest?.jobLink
+    ? trackedPostingForLink(record.jobLink, record.id)
+    : undefined;
+  const excluded = !latest && isSylisionPosting(record);
+  const warning = duplicate ? trackedPostingMessage(duplicate) : (excluded ? SYLISION_EXCLUSION : '');
+  if (warning) {
     const verification = $('#postingVerification');
     verification.hidden = false;
-    verification.textContent = SYLISION_EXCLUSION;
+    verification.dataset.error = 'true';
+    verification.textContent = warning;
     verification.focus();
     return;
   }
@@ -1255,6 +1263,7 @@ function handleResumeLibraryState({loaded, resumes, userId}) {
 function openProfileAnalyzer() {
   renderProfileAccess();
   $('#useAnalysisBtn').hidden = false;
+  refreshAnalysisDuplicate();
   if (!profileDialog.open) {
     profileDialog.showModal();
     profileDialog.querySelector('.dialog-body').scrollTop = 0;
@@ -1276,6 +1285,26 @@ function fillAnalysisDraft({title = '', description = '', link = '', company = '
   $('#analysisJobDescription').value = description;
   $('#analysisJobLink').value = link;
   $('#coverLetterCompany').value = company;
+  if (profileDialog.open) refreshAnalysisDuplicate();
+}
+
+function trackedPostingForLink(link, exceptId) {
+  if (!postingKey(link)) return;
+  return existingPosting({link}, exceptId ? records.filter(record => record.id !== exceptId) : records);
+}
+
+function trackedPostingMessage(record) {
+  const vacancy = [record.role || 'Vaga sem título', record.company].filter(Boolean).join(' — ');
+  return `Vaga já cadastrada: ${vacancy}. Situação atual: ${record.status || 'Não informada'}.`;
+}
+
+function refreshAnalysisDuplicate() {
+  const duplicate = trackedPostingForLink($('#analysisJobLink').value);
+  const message = duplicate ? trackedPostingMessage(duplicate) : '';
+  const notice = $('#analysisDuplicateStatus');
+  if (notice.textContent !== message) notice.textContent = message;
+  $('#useAnalysisBtn').disabled = Boolean(duplicate);
+  return duplicate;
 }
 
 function showImportStatus(message = '', {error = false, busy = false} = {}) {
@@ -1304,6 +1333,7 @@ async function fillAnalysisFromImport(files) {
   if (analysisImport || !profileDialog.open || !session || !activeProfile()) return;
   saveAnalysisDraft();
   const previousDraft = analysisDraft;
+  if (!files && refreshAnalysisDuplicate()) return;
   if (!files && isSylisionPosting(previousDraft)) {
     showImportStatus(SYLISION_EXCLUSION, {error: true});
     return;
@@ -1322,6 +1352,16 @@ async function fillAnalysisFromImport(files) {
     if (signal.aborted) return;
     if (!profileDialog.open || !activeProfile()) {
       clearAnalysisImport();
+      return;
+    }
+    const sameLink = [previousDraft.link, imported.link, ...(imported.alternateLinks || [])]
+      .find(link => trackedPostingForLink(link));
+    if (sameLink) {
+      $('#analysisJobLink').value = sameLink;
+      saveAnalysisDraft();
+      invalidateAnalysis();
+      refreshAnalysisDuplicate();
+      showImportStatus();
       return;
     }
     if (isSylisionPosting(imported)) {
@@ -1531,6 +1571,10 @@ function prepareDiscoveredJob(job) {
 }
 
 function useAnalysisInNewJob() {
+  if (refreshAnalysisDuplicate()) {
+    $('#analysisDuplicateStatus').focus();
+    return;
+  }
   if (!readJobAnalysis()) return;
   profileDialog.close();
   openJobForm({
@@ -2387,6 +2431,7 @@ function setupEvents() {
     clearAnalysisImport();
     invalidateAnalysis();
     saveAnalysisDraft();
+    if (id === 'analysisJobLink') refreshAnalysisDuplicate();
   });
   $('#coverLetterCompany').addEventListener('input', saveAnalysisDraft);
   $('#accountBtn').addEventListener('click', () => accountDialog.showModal());
@@ -2426,7 +2471,10 @@ function setupEvents() {
   jobForm.addEventListener('input', event => {
     if (!['company', 'jobLink', 'sourceDetail'].includes(event.target.name)) return;
     const verification = $('#postingVerification');
-    if (verification.textContent === SYLISION_EXCLUSION) verification.hidden = true;
+    if (verification.dataset.error === 'true') {
+      verification.hidden = true;
+      delete verification.dataset.error;
+    }
   });
   $('#deleteJobBtn').addEventListener('click', () => deleteRecord($('#id').value));
   $('#authForm').addEventListener('submit', submitAuth);

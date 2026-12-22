@@ -447,6 +447,9 @@ legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1
 .analysis-import-status { margin: 0; color: var(--ink-secondary); font-size: .8125rem; line-height: 1.45; }
 .analysis-import-status:empty { margin-top: -8px; }
 .analysis-import-status[data-error="true"] { color: var(--danger); }
+.analysis-duplicate-status { margin: 0; padding: 8px 12px; border: 1px solid var(--accent-border); border-radius: var(--radius-md); color: var(--ink); background: var(--accent-surface); font-size: .875rem; overflow-wrap: anywhere; }
+.analysis-duplicate-status:empty { margin-top: -8px; padding: 0; border: 0; }
+#postingVerification[data-error="true"] { color: var(--danger); }
 .analysis-import > .text-button { justify-self: start; min-height: 44px; }
 .analysis-form textarea { min-height: 210px; line-height: 1.45; }
 .compact-heading { align-items: center; flex-wrap: wrap; margin-bottom: 2px; }

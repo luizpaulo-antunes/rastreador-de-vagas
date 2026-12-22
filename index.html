@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=44">
+  <link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body>
   <div class="app-shell">
@@ -594,7 +594,8 @@
         </div>
         <div class="analysis-import">
           <label for="analysisJobLink">Link público da vaga</label>
-          <input id="analysisJobLink" type="text" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" aria-describedby="analysisImportHelp">
+          <input id="analysisJobLink" type="text" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" aria-describedby="analysisDuplicateStatus analysisImportHelp">
+          <p class="analysis-duplicate-status" id="analysisDuplicateStatus" role="status" aria-atomic="true" tabindex="-1"></p>
           <div class="analysis-import-actions">
             <button class="secondary-button" id="importJobLinkBtn" type="button">Importar link</button>
             <button class="secondary-button" id="importJobScreenshotsBtn" type="button">Ler prints</button>
@@ -763,6 +764,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=44"></script>
+  <script type="module" src="app.js?v=45"></script>
 </body>
 </html>
