@@ -2,9 +2,9 @@ import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from '.
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {readPosting} from './job-catalogs.js?v=42';
+import {readPosting, searchCatalogs} from './job-catalogs.js?v=42';
 import {createJobDiscovery} from './job-discovery-ui.js?v=45';
-import {SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=42';
+import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=42';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -112,6 +112,10 @@ let authoritativeResumeState = null;
 let editingEventId = '';
 let emailJobId = '';
 const jobDiscovery = {};
+const recommendationOptions = {...SEARCH_DEFAULTS, maxAge: 15};
+let recommendationRequest = null;
+let recommendedJobs = null;
+let recommendationNotice = '';
 let activeView = 'dashboard';
 
 const VIEW_HASHES = {
@@ -371,7 +375,55 @@ function followupRows(list) {
   }).join('') : '<p class="empty-inline">Nenhum follow-up pendente.</p>';
 }
 
+function renderRecommendations() {
+  const button = $('#findRecommendations');
+  button.disabled = Boolean(recommendationRequest);
+  button.textContent = recommendationRequest ? 'Buscando…' : 'Buscar vagas';
+  const saved = recommendedJobs?.length ? createPostingMatcher(records) : null;
+  const jobs = (recommendedJobs || []).filter(job => !saved(job)).slice(0, 3);
+  const summary = recommendedJobs === null ? 'Vagas remotas dos últimos 15 dias, selecionadas pelo seu currículo.'
+    : jobs.length ? 'Selecionadas por aderência ao seu currículo · últimos 15 dias.'
+    : 'Nenhuma vaga nova compatível nas fontes consultadas.';
+  $('#recommendationStatus').textContent = recommendationRequest ? 'Consultando as fontes de vagas…' : [summary, recommendationNotice].filter(Boolean).join(' ');
+  $('#recommendationCards').innerHTML = jobs.map(job => {
+    const score = job.analysis.overallScore;
+    const fit = score == null ? 'Aderência parcial' : `Aderência de ${score}%`;
+    return `<article><small>${escapeHtml(job.company)}</small><h4>${escapeHtml(job.title)}</h4>
+      <p class="report-note">${escapeHtml(fit)} · Publicada em ${escapeHtml(formatDate(job.postedAt.slice(0, 10), true))}</p>
+      <a class="text-button" href="${escapeHtml(normalizeJobLink(job.link))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir anúncio: ${escapeHtml(job.title)}">Abrir anúncio ↗</a></article>`;
+  }).join('');
+}
+
+async function findRecommendations() {
+  if (recommendationRequest) return;
+  const profile = activeProfile();
+  if (!session || !profile || !navigator.onLine) {
+    recommendationNotice = !navigator.onLine ? 'Conecte-se à internet para buscar vagas.' : 'Entre na conta e carregue seu currículo para buscar vagas.';
+    renderRecommendations();
+    return;
+  }
+  const request = new AbortController();
+  recommendationRequest = request;
+  recommendationNotice = '';
+  renderRecommendations();
+  try {
+    const found = await searchCatalogs(profile, recommendationOptions, {signal: request.signal});
+    if (request.signal.aborted) return;
+    if (!found.succeeded) throw new Error('Fontes indisponíveis');
+    recommendedJobs = rankPostings(found.jobs, {profile, preferences: recommendationOptions, records, limit: Infinity});
+    if (found.failed || found.incomplete) recommendationNotice = 'Algumas fontes ou anúncios ficaram indisponíveis.';
+  } catch {
+    if (!request.signal.aborted) recommendationNotice = 'A busca não foi atualizada. Tente novamente.';
+  } finally {
+    if (recommendationRequest === request) {
+      recommendationRequest = null;
+      renderRecommendations();
+    }
+  }
+}
+
 function renderDashboard(followups) {
+  renderRecommendations();
   $('#dashboardFollowups').innerHTML = followupRows(followups.slice(0, 4));
   const today = localToday();
   const activity = records.flatMap(record => {
@@ -1680,6 +1732,10 @@ function switchDataContext(nextSession) {
   pendingResumeLibraryState = null;
   profileSyncPending = false;
   authoritativeResumeState = null;
+  recommendationRequest?.abort();
+  recommendationRequest = null;
+  recommendedJobs = null;
+  recommendationNotice = '';
   Object.values(jobDiscovery).forEach(page => page.reset());
   renderCompanies();
   jobDiscovery[activeView]?.activate();
@@ -2345,6 +2401,7 @@ function showViewFromLocation({focus = false} = {}) {
 }
 
 function setupEvents() {
+  $('#findRecommendations').addEventListener('click', findRecommendations);
   for (const id of ['newDesktopBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
   $('#closeJobDialog').addEventListener('click', () => jobDialog.close());
   $('#prepareSavedJobBtn').addEventListener('click', () => {
