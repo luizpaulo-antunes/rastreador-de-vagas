@@ -112,7 +112,13 @@ let authoritativeResumeState = null;
 let editingEventId = '';
 let emailJobId = '';
 const jobDiscovery = {};
-const recommendationOptions = {...SEARCH_DEFAULTS, maxAge: 15};
+const recommendationPeriods = [15, 30, 45, 90];
+const recommendationOptions = {...SEARCH_DEFAULTS, maxAge: recommendationPeriods.at(-1)};
+
+function recommendationPeriod(job, now) {
+  const age = now - Date.parse(job.postedAt);
+  return recommendationPeriods.find(days => age <= days * 86400000) ?? Infinity;
+}
 let recommendationRequest = null;
 let recommendedJobs = null;
 let recommendationNotice = '';
@@ -380,10 +386,15 @@ function renderRecommendations() {
   button.disabled = Boolean(recommendationRequest);
   button.textContent = recommendationRequest ? 'Buscando…' : 'Buscar vagas';
   const saved = recommendedJobs?.length ? createPostingMatcher(records) : null;
-  const jobs = (recommendedJobs || []).filter(job => !saved(job)).slice(0, 3);
-  const summary = recommendedJobs === null ? 'Vagas remotas dos últimos 15 dias, selecionadas pelo seu currículo.'
-    : jobs.length ? 'Selecionadas por aderência ao seu currículo · últimos 15 dias.'
-    : 'Nenhuma vaga nova compatível nas fontes consultadas.';
+  const now = Date.now();
+  const jobs = (recommendedJobs || []).filter(job => !saved(job) && recommendationPeriod(job, now) !== Infinity)
+    .sort((a, b) => recommendationPeriod(a, now) - recommendationPeriod(b, now)).slice(0, 3);
+  const days = jobs.length === 3 ? recommendationPeriod(jobs[2], now) : recommendationOptions.maxAge;
+  let summary = 'Busque três vagas remotas para o seu perfil. Priorizamos os últimos 15 dias.';
+  if (recommendedJobs !== null) {
+    const count = jobs.length === 1 ? '1 vaga compatível' : `${jobs.length} vagas compatíveis`;
+    summary = `${count} fora do seu rastreador · últimos ${days} dias.`;
+  }
   $('#recommendationStatus').textContent = recommendationRequest ? 'Consultando as fontes de vagas…' : [summary, recommendationNotice].filter(Boolean).join(' ');
   $('#recommendationCards').innerHTML = jobs.map(job => {
     const score = job.analysis.overallScore;
