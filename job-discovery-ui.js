@@ -1,6 +1,6 @@
 import {analyzeJobDescription} from './profile-data.js?v=33';
 import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=42';
-import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=42';
+import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=47';
 import {normalizeJobLink} from './job-import.js?v=34';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
@@ -349,6 +349,10 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   }
 
   if (search) {
+    const sites = control('tech-sites');
+    const qaSites = control('qa-sites');
+    for (const {name, url, qa} of techCareerSites) (qa ? qaSites : sites).append(new Option(name, url));
+    control('recruiter').selectedIndex = 0;
     updateRecruiterLinks();
     control('recruiter').addEventListener('input', updateRecruiterLinks);
     control('recruiter').addEventListener('change', updateRecruiterLinks);

@@ -4,10 +4,12 @@ import {importJobFromLink} from './job-import.js?v=34';
 const INHIRE_API = 'https://api.inhire.app/job-posts/public/pages';
 const INHIRE_BOARDS = [
   'mjv', 'frameworkdigital', 'grupomoovenfornax', 'lighthouseit', 'ascsolutions', 'riachuelo',
-  'vhsys', 'smarthis', 'zallpy', 'azion', 'grupoboticario', 'ecomit',
+  'zallpy', 'ecomit', 'brivia', 'pitang', 'loglabdigital', 'ntconsult', 'radix',
+  'i4pro', 'venturus', 'brq', 'objective',
 ];
-const GREENHOUSE_BOARDS = ['arenaim', 'capco', 'caylent', 'clara', 'encora10', 'lifted', 'thrivecart'];
-const ASHBY_BOARDS = ['kestra', 'puzzle-consulting-services', 'siftstack', 'skydropx', 'tessera-labs'];
+const GREENHOUSE_BOARDS = ['arenaim', 'capco', 'caylent', 'clara', 'encora10', 'lifted', 'thrivecart',
+  'coderoad', 'airbnb', 'vtex', 'gympass', 'brex', 'quintoandar', 'sumup', 'c6bank', 'canonical', 'stripe'];
+const ASHBY_BOARDS = ['truelogic', 'dualentry', 'puzzle-consulting-services', 'tessera-labs'];
 const LEVER_BOARDS = ['ciandt'];
 const QUICKIN_API = 'https://api.quickin.io/public';
 const QUICKIN_BOARDS = [
@@ -18,8 +20,38 @@ const QUICKIN_BOARDS = [
   {slug: 'sinqia', name: 'Evertec Brasil', id: '5f1876ba7bb3b20012ab21c9'},
 ];
 const SMARTRECRUITERS_API = 'https://api.smartrecruiters.com/v1/companies';
-const SMARTRECRUITERS_BOARDS = ['Experian', 'BoschGroup', 'SigmaSoftware2', 'Nagarro', 'Sutherland', 'Endava'];
-const WORKABLE_BOARDS = ['azumo'];
+const SMARTRECRUITERS_BOARDS = ['Experian', 'BoschGroup', 'SigmaSoftware2', 'Endava', 'Talan'];
+const WORKABLE_BOARDS = ['azumo', 'zipdev', 'lawnstarter'];
+
+// Human-facing career portals for the same boards queried by searchCatalogs.
+const BOARD_NAMES = {
+  brivia: 'Brivia', loglabdigital: 'Log Lab', ntconsult: 'NTConsult', radix: 'Radix',
+  mjv: 'MJV', frameworkdigital: 'Framework Digital', grupomoovenfornax: 'Mooven/Fornax',
+  lighthouseit: 'Lighthouse IT', ascsolutions: 'ASC Solutions', ecomit: 'EcomIT',
+  i4pro: 'I4PRO', brq: 'BRQ', coderoad: 'CodeRoad', truelogic: 'Truelogic',
+  arenaim: 'Arena', encora10: 'Encora', gympass: 'Wellhub', quintoandar: 'QuintoAndar',
+  sumup: 'SumUp', c6bank: 'C6 Bank', dualentry: 'DualEntry', lawnstarter: 'LawnStarter', vtex: 'VTEX', thrivecart: 'ThriveCart', ciandt: 'CI&T',
+  'puzzle-consulting-services': 'Puzzle Consulting Services', 'tessera-labs': 'Tessera Labs',
+  SigmaSoftware2: 'Sigma Software', BoschGroup: 'Bosch', zipdev: 'Zipdev',
+};
+
+const QA_BOARDS = new Set([
+  'brivia', 'loglabdigital', 'ntconsult', 'radix', 'mjv', 'frameworkdigital', 'grupomoovenfornax',
+  'lighthouseit', 'ascsolutions', 'riachuelo', 'ecomit', 'capco', 'caylent', 'clara', 'encora10',
+  'arenaim', 'lifted', 'coderoad', 'c6bank', 'airbnb', 'truelogic', 'Cadmus', 'DOMVS iT',
+  'Evertec Brasil', 'azumo', 'lawnstarter', 'ciandt',
+]);
+
+export const techCareerSites = [
+  ...INHIRE_BOARDS.map(board => [board, `https://${board}.inhire.app/`]),
+  ...GREENHOUSE_BOARDS.map(board => [board, `https://job-boards.greenhouse.io/${board}`]),
+  ...ASHBY_BOARDS.map(board => [board, `https://jobs.ashbyhq.com/${board}`]),
+  ...LEVER_BOARDS.map(board => [board, `https://jobs.lever.co/${board}`]),
+  ...QUICKIN_BOARDS.map(board => [board.name, `https://jobs.quickin.io/${board.slug}/jobs`]),
+  ...SMARTRECRUITERS_BOARDS.map(board => [board, `https://careers.smartrecruiters.com/${board}`]),
+  ...WORKABLE_BOARDS.map(board => [board, `https://apply.workable.com/${board}/`]),
+].map(([board, url]) => ({name: BOARD_NAMES[board] || board[0].toUpperCase() + board.slice(1), url, qa: QA_BOARDS.has(board)}))
+  .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
 export async function mapLimited(items, limit, mapper) {
   const results = new Array(items.length);
@@ -137,12 +169,18 @@ export async function searchCatalogs(profile, preferences, {signal} = {}) {
         .map(item => ({tenant, id: item.jobId}))};
     }})),
     ...GREENHOUSE_BOARDS.map(board => ({platform: 'Greenhouse', board, load: async () => {
-      const data = await publicJson(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`, {signal});
-      return {jobs: data.jobs.filter(job => checkTitle(job.title)).map(job => ({
-        title: job.title, company: job.company_name || board, location: job.location?.name,
-        description: plainDescription(job.content), postedAt: job.first_published, link: job.absolute_url,
-        verification: 'published', platform: 'Greenhouse'
-      }))};
+      const boardUrl = `https://boards-api.greenhouse.io/v1/boards/${board}/jobs`;
+      const data = await publicJson(boardUrl, {signal});
+      return {details: data.jobs.filter(job => checkTitle(job.title) && recent(job.first_published))
+        .map(listing => async () => {
+          const job = await publicJson(`${boardUrl}/${listing.id}`, {signal});
+          return {
+            title: job.title, company: job.company_name || BOARD_NAMES[board] || board,
+            location: job.location?.name, description: plainDescription(job.content),
+            postedAt: listing.first_published, link: job.absolute_url,
+            verification: 'published', platform: 'Greenhouse'
+          };
+        })};
     }})),
     ...ASHBY_BOARDS.map(board => ({platform: 'Ashby', board, load: async () => {
       const data = await publicJson(`https://api.ashbyhq.com/posting-api/job-board/${board}`, {signal});
