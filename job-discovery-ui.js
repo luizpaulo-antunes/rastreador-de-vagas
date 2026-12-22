@@ -328,8 +328,15 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   }
 
   function updateRecruiterLinks() {
-    const site = new URL(control('recruiter').value);
+    const option = control('recruiter').selectedOptions[0];
+    const site = new URL(option.dataset.site || option.value);
     control('recruiter-site').href = site.href;
+    control('recruiter-site-label').textContent = option.dataset.siteLabel || 'Abrir site';
+    control('recruiter-domain').textContent = site.hostname.replace(/^www\./, '');
+    const note = control('recruiter-note');
+    const message = option.dataset.note || '';
+    if (note.textContent !== message) note.textContent = message;
+    note.hidden = !message;
     const link = control('recruiter-search');
     link.hidden = site.hostname === 'lnkd.in';
     if (link.hidden) link.removeAttribute('href');
@@ -337,8 +344,11 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   }
 
   if (search) {
+    updateRecruiterLinks();
+    control('recruiter').addEventListener('input', updateRecruiterLinks);
     control('recruiter').addEventListener('change', updateRecruiterLinks);
     control('form').addEventListener('input', updateRecruiterLinks);
+    control('recruiter-site').addEventListener('click', updateRecruiterLinks);
     control('recruiter-search').addEventListener('click', updateRecruiterLinks);
   }
   control('form')?.addEventListener('submit', load);

@@ -3,7 +3,7 @@ import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
 import {readPosting} from './job-catalogs.js?v=42';
-import {createJobDiscovery} from './job-discovery-ui.js?v=42';
+import {createJobDiscovery} from './job-discovery-ui.js?v=44';
 import {SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingPlatform, workMode} from './job-discovery.js?v=42';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {

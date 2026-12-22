@@ -311,6 +311,13 @@ legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1
 .discovery-help ol { margin: 8px 0 0; padding-inline-start: 20px; }
 .discovery-help li + li { margin-top: 6px; }
 .discovery-help summary { margin-top: 12px; min-height: 44px; padding-block: 10px; color: var(--accent-strong); font-size: .875rem; cursor: pointer; }
+.recruiter-panel { display: grid; gap: 8px; min-width: 0; }
+.recruiter-panel .recruiter-note { margin: 0; }
+.recruiter-site { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--accent-border); border-radius: var(--radius-md); color: var(--accent-strong); background: var(--accent-surface); text-decoration: none; overflow-wrap: anywhere; }
+.recruiter-site:hover { border-color: var(--accent); }
+.recruiter-site small { display: block; color: var(--ink-secondary); font-size: .8125rem; }
+.recruiter-search { justify-self: start; padding-inline: 0; font-size: .875rem; }
+.discovery-help > [data-job-google] { margin-top: 8px; }
 .catalog-status { padding-block: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; font-size: .8125rem; }
 .catalog-status p { margin-top: 3px; font-size: inherit; }
 .discovery-status { margin: 16px 0 12px; color: var(--ink-secondary); font-size: .875rem; line-height: 1.45; scroll-margin-top: 88px; }

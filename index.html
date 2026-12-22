@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=41">
+  <link rel="stylesheet" href="styles.css?v=44">
 </head>
 <body>
   <div class="app-shell">
@@ -125,43 +125,47 @@
               <div data-job-source-list></div>
             </details>
             <details data-job-recruiters>
-              <summary>Consultar vagas em recrutadoras</summary>
-              <label>Consultoria
-                <select data-job-recruiter>
-                  <option value="https://michaelpage.com.br">Michael Page</option>
-                  <option value="https://pagepersonnel.com.br">Page Personnel</option>
-                  <option value="https://pageexecutive.com">Page Executive</option>
-                  <option value="https://lnkd.in/dFKyzyxE">Page Interim</option>
-                  <option value="https://roberthalf.com/br/pt">Robert Half</option>
-                  <option value="https://hays.com.br">Hays</option>
-                  <option value="https://randstad.com.br">Randstad</option>
-                  <option value="https://adecco.com/pt-br">Adecco</option>
-                  <option value="https://manpowergroup.com.br">ManpowerGroup</option>
-                  <option value="https://br.gigroup.com">Gi Group</option>
-                  <option value="https://kornferry.com">Korn Ferry</option>
-                  <option value="https://fesagroup.com">FESA Group</option>
-                  <option value="https://talensesgroup.com">Talenses Group</option>
-                  <option value="https://exec.com.br">EXEC</option>
-                  <option value="https://boyden.com/brazil">Boyden</option>
-                  <option value="https://egonzehnder.com">Egon Zehnder</option>
-                  <option value="https://spencerstuart.com">Spencer Stuart</option>
-                  <option value="https://heidrick.com">Heidrick &amp; Struggles</option>
-                  <option value="https://russellreynolds.com">Russell Reynolds</option>
-                  <option value="https://odgersberndtson.com">Odgers Berndtson</option>
-                  <option value="https://signium.com">Signium</option>
-                  <option value="https://99hunters.com">99Hunters</option>
-                  <option value="https://rhf.com.br">RHF Talentos</option>
-                  <option value="https://luandre.com.br">Luandre</option>
-                  <option value="https://gruposelpe.com.br">Grupo Selpe</option>
-                  <option value="https://ciadetalentos.com.br">Cia de Talentos</option>
-                  <option value="https://ciadeestagios.com.br">Companhia de Estágios</option>
-                  <option value="https://across.com.br">Across Jobs</option>
-                  <option value="https://bettha.com">Bettha</option>
-                </select>
-              </label>
-              <div class="discovery-actions">
-                <a class="text-button" data-job-recruiter-site href="https://michaelpage.com.br" target="_blank" rel="noopener noreferrer">Abrir site</a>
-                <a class="text-button" data-job-recruiter-search target="_blank" rel="noopener noreferrer">Buscar vagas via Google</a>
+              <summary>Vagas em recrutadoras</summary>
+              <div class="recruiter-panel">
+                <label>Consultoria
+                  <select data-job-recruiter>
+                    <option value="https://www.michaelpage.com.br/jobs">Michael Page</option>
+                    <option value="https://www.pagepersonnel.com.br/" data-site="https://www.michaelpage.com.br/jobs" data-site-label="Ver vagas na Michael Page" data-note="No Brasil, as vagas da Page Personnel estão no portal da Michael Page.">Page Personnel</option>
+                    <option value="https://pageexecutive.com">Page Executive</option>
+                    <option value="https://lnkd.in/dFKyzyxE">Page Interim</option>
+                    <option value="https://roberthalf.com/br/pt">Robert Half</option>
+                    <option value="https://hays.com.br">Hays</option>
+                    <option value="https://randstad.com.br">Randstad</option>
+                    <option value="https://adecco.com/pt-br">Adecco</option>
+                    <option value="https://manpowergroup.com.br">ManpowerGroup</option>
+                    <option value="https://br.gigroup.com">Gi Group</option>
+                    <option value="https://kornferry.com">Korn Ferry</option>
+                    <option value="https://fesagroup.com">FESA Group</option>
+                    <option value="https://talensesgroup.com">Talenses Group</option>
+                    <option value="https://exec.com.br">EXEC</option>
+                    <option value="https://boyden.com/brazil">Boyden</option>
+                    <option value="https://egonzehnder.com">Egon Zehnder</option>
+                    <option value="https://spencerstuart.com">Spencer Stuart</option>
+                    <option value="https://heidrick.com">Heidrick &amp; Struggles</option>
+                    <option value="https://russellreynolds.com">Russell Reynolds</option>
+                    <option value="https://odgersberndtson.com">Odgers Berndtson</option>
+                    <option value="https://signium.com">Signium</option>
+                    <option value="https://99hunters.com">99Hunters</option>
+                    <option value="https://rhf.com.br">RHF Talentos</option>
+                    <option value="https://luandre.com.br">Luandre</option>
+                    <option value="https://gruposelpe.com.br">Grupo Selpe</option>
+                    <option value="https://ciadetalentos.com.br">Cia de Talentos</option>
+                    <option value="https://ciadeestagios.com.br">Companhia de Estágios</option>
+                    <option value="https://across.com.br">Across Jobs</option>
+                    <option value="https://bettha.com">Bettha</option>
+                  </select>
+                </label>
+                <p class="recruiter-note" data-job-recruiter-note aria-live="polite" hidden></p>
+                <a class="recruiter-site" data-job-recruiter-site target="_blank" rel="noopener noreferrer">
+                  <span><strong data-job-recruiter-site-label></strong><small data-job-recruiter-domain></small></span>
+                  <span aria-hidden="true">↗</span>
+                </a>
+                <a class="text-button recruiter-search" data-job-recruiter-search target="_blank" rel="noopener noreferrer">Buscar vagas no Google</a>
               </div>
             </details>
             <a class="text-button" data-job-google href="https://www.google.com/search?q=hiring+brazil+remote+-site%3Asylision.com+-Sylision" target="_blank" rel="noopener noreferrer">Explorar mais vagas no Google</a>
@@ -759,6 +763,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=42"></script>
+  <script type="module" src="app.js?v=44"></script>
 </body>
 </html>
