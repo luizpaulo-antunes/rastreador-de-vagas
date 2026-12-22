@@ -8,7 +8,7 @@ export const SEARCH_DEFAULTS = {remoteOnly: true, excludeGupy: true, maxAge: 45,
 export const SYLISION_EXCLUSION = 'Vagas da Sylision estão excluídas.';
 
 const ROLE_GROUPS = [
-  {ids: ['qa'], title: /\b(qa|sqa|sdet|tester|quality assurance|quality engineering|quality engineer|test engineer|test automation|automation engineer|engineer in test|engenheir[oa] de testes|analista de (?:homologacao e )?testes|analista de qualidade|automacao de testes)\b/, terms: ['QA', 'SDET', 'Quality Assurance', 'Test Automation', 'Analista de Testes']},
+  {ids: ['qa'], title: /\b(qa|sqa|sdet|tester|quality assurance|quality engineering|quality engineer|quality analyst|qa engineer|software testing|software test engineer|test analyst|test automation engineer|automation tester|test engineer|test automation|automation engineer|engineer in test|engenheir[oa] de (?:testes|qualidade)|analista de (?:homologacao e )?testes|analista de qualidade|automacao de testes)\b/, terms: ['QA', 'SDET', 'Quality Assurance', 'Test Automation', 'Analista de Testes']},
   {ids: ['android', 'kotlin', 'compose'], title: /\b(android|kotlin|mobile)\b/, terms: ['Android', 'Kotlin']},
   {ids: ['rag', 'mcp', 'llm'], title: /\b(ai engineer|ml engineer|llm|engenheir[oa] de ia|machine learning engineer)\b/, terms: ['AI Engineer', 'LLM']},
 ];

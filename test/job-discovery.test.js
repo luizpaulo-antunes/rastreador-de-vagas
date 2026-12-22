@@ -99,3 +99,15 @@ test('exclui vagas da Sylision pelo domínio e pela origem em outros portais', (
   assert.equal(isSylisionPosting(eligible), false);
   assert.deepEqual(rankPostings([...blocked, eligible], {profile, now}).map(job => job.company), [eligible.company]);
 });
+
+test('recomenda cargos equivalentes de QA remotos no Brasil e exclui a vaga cadastrada', () => {
+  const jobs = [
+    vacancy('Empresa A', {title: 'Senior Quality Analyst'}),
+    vacancy('Empresa B', {title: 'Software Test Engineer'}),
+    vacancy('Empresa C', {title: 'Engenheira de Qualidade'}),
+    vacancy('Empresa D', {title: 'QA Sênior'}),
+    vacancy('Empresa E', {title: 'Quality Analyst', location: 'Portugal'}),
+  ];
+  const result = rankPostings(jobs, {profile, now, records: [{jobLink: jobs[3].link}], limit: 3});
+  assert.deepEqual(result.map(job => job.company).sort(), ['Empresa A', 'Empresa B', 'Empresa C']);
+});

@@ -2,9 +2,9 @@ import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from '.
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {readPosting, searchCatalogs} from './job-catalogs.js?v=47';
-import {createJobDiscovery} from './job-discovery-ui.js?v=47';
-import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=42';
+import {readPosting, searchCatalogs} from './job-catalogs.js?v=49';
+import {createJobDiscovery} from './job-discovery-ui.js?v=49';
+import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=49';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,

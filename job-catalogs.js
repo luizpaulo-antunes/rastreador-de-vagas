@@ -1,4 +1,4 @@
-import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=42';
+import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=49';
 import {importJobFromLink} from './job-import.js?v=34';
 
 const INHIRE_API = 'https://api.inhire.app/job-posts/public/pages';
@@ -21,7 +21,7 @@ const QUICKIN_BOARDS = [
 ];
 const SMARTRECRUITERS_API = 'https://api.smartrecruiters.com/v1/companies';
 const SMARTRECRUITERS_BOARDS = ['Experian', 'BoschGroup', 'SigmaSoftware2', 'Endava', 'Talan'];
-const WORKABLE_BOARDS = ['azumo', 'zipdev', 'lawnstarter'];
+const WORKABLE_BOARDS = ['azumo', 'zipdev', 'lawnstarter', 'minderacraft', 'ordermesh', 'pavago', 'sideinc'];
 
 // Human-facing career portals for the same boards queried by searchCatalogs.
 const BOARD_NAMES = {
@@ -32,6 +32,7 @@ const BOARD_NAMES = {
   arenaim: 'Arena', encora10: 'Encora', gympass: 'Wellhub', quintoandar: 'QuintoAndar',
   sumup: 'SumUp', c6bank: 'C6 Bank', dualentry: 'DualEntry', lawnstarter: 'LawnStarter', vtex: 'VTEX', thrivecart: 'ThriveCart', ciandt: 'CI&T',
   'puzzle-consulting-services': 'Puzzle Consulting Services', 'tessera-labs': 'Tessera Labs',
+  minderacraft: 'Mindera', ordermesh: 'OrderMesh', pavago: 'Pavago', sideinc: 'Side',
   SigmaSoftware2: 'Sigma Software', BoschGroup: 'Bosch', zipdev: 'Zipdev',
 };
 
@@ -39,7 +40,7 @@ const QA_BOARDS = new Set([
   'brivia', 'loglabdigital', 'ntconsult', 'radix', 'mjv', 'frameworkdigital', 'grupomoovenfornax',
   'lighthouseit', 'ascsolutions', 'riachuelo', 'ecomit', 'capco', 'caylent', 'clara', 'encora10',
   'arenaim', 'lifted', 'coderoad', 'c6bank', 'airbnb', 'truelogic', 'Cadmus', 'DOMVS iT',
-  'Evertec Brasil', 'azumo', 'lawnstarter', 'ciandt',
+  'Evertec Brasil', 'azumo', 'lawnstarter', 'ciandt', 'minderacraft', 'ordermesh', 'pavago', 'sideinc',
 ]);
 
 export const techCareerSites = [
@@ -121,7 +122,7 @@ function quickinPosting(board, job) {
 
 function workablePosting(data, board, job) {
   return {
-    title: job.title, company: data.name || board, description: plainDescription(job.description),
+    title: job.title, company: data.name || board, description: [job.description, job.requirements].filter(Boolean).map(plainDescription).join('\n\n'),
     link: job.url || job.shortlink, alternateLinks: [job.shortlink, job.application_url],
     location: [job.country, job.state, ...(job.locations || []).filter(location => !location.hidden).map(location => location.country)].filter(Boolean).join(' · '),
     workplace: job.telecommuting === true ? 'remote' : '', postedAt: job.published_on,
@@ -165,7 +166,7 @@ export async function searchCatalogs(profile, preferences, {signal} = {}) {
       const data = await publicJson(INHIRE_API, {signal, headers: {'X-Tenant': tenant}});
       if (!Array.isArray(data.jobsPage)) throw new Error('Lista da InHire indisponível.');
       return {inhire: data.jobsPage.filter(item => item.status === 'published' && checkTitle(item.displayName)
-        && (!preferences.remoteOnly || workMode({workplace: item.workplaceType}) === 'remote'))
+        && (!preferences.remoteOnly || workMode({workplace: item.workplaceType, title: item.displayName}) !== 'onsite'))
         .map(item => ({tenant, id: item.jobId}))};
     }})),
     ...GREENHOUSE_BOARDS.map(board => ({platform: 'Greenhouse', board, load: async () => {
