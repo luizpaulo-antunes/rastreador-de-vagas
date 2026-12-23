@@ -1,10 +1,10 @@
-import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=50';
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=52';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {checkPosting, applyPostingCheck, postingLabels} from './posting-check.js?v=50';
+import {checkPosting, applyPostingCheck, postingLabels, reconcilePostingClosure} from './posting-check.js?v=52';
 import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=49';
-import {createJobDiscovery} from './job-discovery-ui.js?v=49';
+import {createJobDiscovery} from './job-discovery-ui.js?v=52';
 import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=49';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
@@ -16,13 +16,13 @@ import {
   validateEmailAddress,
   validatePassword
 } from './auth-utils.js?v=18';
-import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
+import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=52';
 import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=33';
-import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=50';
+import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=52';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
   hasRecruiterInvitation, isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
-} from './job-results.js?v=50';
+} from './job-results.js?v=52';
 import {createUserStorage} from './user-storage.js?v=25';
 import {createResumeService} from './resume-service.js?v=18';
 import {createResumeLibrary} from './resume-library.js?v=18';
@@ -1827,6 +1827,24 @@ function setSyncState(state, label) {
   $('#syncLabel').textContent = detail;
 }
 
+function reconcileSavedClosures() {
+  const repairs = [];
+  records = records.map(record => {
+    const repaired = reconcilePostingClosure(record);
+    if (repaired !== record) repairs.push(repaired);
+    return repaired;
+  });
+  if (!repairs.length) return;
+  for (const record of repairs) {
+    const pending = outbox.find(item => item.id === record.id);
+    if (pending?.op === 'delete') continue;
+    outbox = outbox.filter(item => item !== pending);
+    outbox.push({...pending, op: 'upsert', id: record.id, record, postingCheckOnly: !pending || pending.postingCheckOnly === true});
+  }
+  saveLocalRecords();
+  saveOutbox();
+}
+
 function switchDataContext(nextSession) {
   const nextAccount = nextSession?.user
     ? {id: nextSession.user.id, email: nextSession.user.email || ''}
@@ -1837,6 +1855,7 @@ function switchDataContext(nextSession) {
   const snapshot = userStorage.switchUser(nextAccount);
   records = snapshot.records;
   outbox = snapshot.outbox;
+  reconcileSavedClosures();
   analysisDraft = snapshot.analysisDraft;
   userProfile = snapshot.profile;
   profileHydrations = new Map();
@@ -2375,6 +2394,7 @@ async function syncFromCloud() {
     saveLocalRecords();
     for (const record of merged.repairs) outbox.push({op: 'upsert', id: record.id, record});
     if (merged.repairs.length) saveOutbox();
+    reconcileSavedClosures();
     if (outbox.length && !(await flushOutbox(true))) throw new Error('Pending local changes');
     if (!isCurrentDataScope(userId, scopeVersion)) return false;
     render();

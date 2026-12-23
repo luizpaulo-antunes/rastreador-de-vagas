@@ -66,7 +66,7 @@ test('leitura busca todas as páginas inclusive quando o servidor limita o taman
   assert.deepEqual(await readCloudJobs(client, owner, active), rows);
 });
 
-test('verificação manual preserva a entrevista e as notas mais recentes na nuvem', async () => {
+test('verificação manual registra a etapa anterior e preserva as notas mais recentes na nuvem', async () => {
   const jobLink = 'https://example.com/jobs/1';
   const latest = {...job('a'), jobLink, status: 'Entrevista RH', notes: 'Retorno do RH'};
   const table = {
@@ -75,7 +75,8 @@ test('verificação manual preserva a entrevista e as notas mais recentes na nuv
   };
   const record = {...latest, notes: '', status: 'Vaga encerrada', postingCheck: {state:'closed', at:'2026-12-22T12:00:00Z', link:jobLink}};
   const {payload} = await saveCloudJob({from:()=>table}, {op:'upsert', record, postingCheckOnly:true}, owner, active);
-  assert.equal(payload.status, 'Entrevista RH');
+  assert.equal(payload.status, 'Vaga encerrada');
+  assert.equal(payload.postingHistory.at(-1).from, 'Entrevista RH');
   assert.equal(payload.notes, 'Retorno do RH');
   assert.equal(payload.postingCheck.state, 'closed');
 });

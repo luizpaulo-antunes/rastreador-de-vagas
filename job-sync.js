@@ -1,5 +1,5 @@
-import {applyPostingCheck} from './posting-check.js?v=50';
-import {mergeProcessHistory} from './job-results.js?v=50';
+import {applyPostingCheck, reconcilePostingClosure} from './posting-check.js?v=52';
+import {mergeProcessHistory} from './job-results.js?v=52';
 
 // A deleted row retains only its identity. Even an offline edit queued before
 // deletion can then distinguish this ID from a job that has never been saved.
@@ -21,8 +21,13 @@ export async function saveCloudJob(client, mutation, userId, isCurrent) {
     if (mutation.postingCheckOnly && current?.payload) {
       const latest = current.payload;
       const check = record.postingCheck;
-      if (latest.jobLink !== check.link || latest.postingCheck?.at >= check.at) return {payload: latest};
-      payload = applyPostingCheck(latest, check.state, check.at);
+      if (latest.jobLink !== check.link || latest.postingCheck?.at > check.at) return {payload: latest};
+      if (latest.postingCheck?.at === check.at) {
+        payload = reconcilePostingClosure(latest);
+        if (payload === latest) return {payload: latest};
+      } else {
+        payload = applyPostingCheck(latest, check.state, check.at);
+      }
     }
     const updateTime = Math.max(Date.now(), current ? Date.parse(current.updated_at) + 1 : 0);
     const row = {id: record.id, user_id: userId, payload, updated_at: new Date(updateTime).toISOString()};

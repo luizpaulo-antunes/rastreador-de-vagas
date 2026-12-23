@@ -1,5 +1,5 @@
 import {addDays, validDate} from './job-dates.js?v=23';
-import {isApplication} from './job-metrics.js?v=24';
+import {isApplication} from './job-metrics.js?v=52';
 
 export const INTERVIEW_STAGES = ['Entrevista RH', 'Entrevista técnica', 'Entrevista final'];
 export const PROCESS_STAGES = ['Triagem', ...INTERVIEW_STAGES.slice(0, 2), 'Desafio técnico', 'Entrevista final', 'Oferta recebida'];
@@ -50,7 +50,7 @@ export function processEvents(record) {
 
 function baselineFor(record) {
   return record.processBaseline || {
-    status: record.status,
+    status: record.status === 'Vaga encerrada' ? record.postingHistory?.findLast(entry => entry.to === record.status)?.from || record.status : record.status,
     response: record.response,
     responseDate: record.responseDate
   };

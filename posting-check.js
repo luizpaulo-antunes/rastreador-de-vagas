@@ -61,13 +61,26 @@ export async function checkPosting(value, {signal, fetchPage = fetch} = {}) {
   }
 }
 
+function closeable(record) {
+  return ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Confirmação recebida', 'Triagem',
+    'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final', 'Oferta recebida', 'Sem resposta'].includes(record.status);
+}
+
+export function reconcilePostingClosure(record) {
+  const check = record.postingCheck;
+  if (check?.state !== 'closed' || check.link !== record.jobLink || !closeable(record)) return record;
+  if (record.postingHistory?.some(entry => entry.link === check.link && entry.at === check.at && entry.to === 'Vaga encerrada')) return record;
+  return {...applyPostingCheck(record, 'closed', check.at), updatedAt: new Date().toISOString()};
+}
+
 export function applyPostingCheck(record, state, at) {
-  const changed = state === 'closed' && ['Para aplicar', 'Avaliando', 'Vaga salva'].includes(record.status)
-    && !record.dateApplied && !record.processHistory?.length;
+  const changed = state === 'closed' && closeable(record);
   const history = record.postingHistory || [];
   const previous = history.at(-1);
   const append = state !== 'unknown' && (previous?.state !== state || previous.link !== record.jobLink || changed);
+  const entries = changed && previous && previous.link === record.jobLink && previous.at === at && previous.state === state && !previous.to
+    ? history.slice(0, -1) : history;
   return {...record, updatedAt: at, postingCheck: {state, at, link: record.jobLink},
-    postingHistory: append ? [...history, {state, at, link: record.jobLink, ...(changed ? {from: record.status, to: 'Vaga encerrada'} : {})}] : history,
+    postingHistory: append ? [...entries, {state, at, link: record.jobLink, ...(changed ? {from: record.status, to: 'Vaga encerrada'} : {})}] : history,
     ...(changed ? {status: 'Vaga encerrada', nextAction: '', followupDate: ''} : {})};
 }

@@ -28,6 +28,7 @@ export function isPreparingStatus(status) {
 export function isApplication(record) {
   // Legacy saved or discarded jobs can carry an actual submission date.
   if (record?.status === 'Para aplicar') return false;
+  if (record?.status === 'Vaga encerrada' && record.postingHistory?.some(entry => hasApplicationStatus(entry.from))) return true;
   return hasApplicationStatus(record?.status) || Boolean(validDate(record?.dateApplied));
 }
 

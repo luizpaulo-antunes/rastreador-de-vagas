@@ -3,7 +3,7 @@ import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosti
 import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=49';
 import {normalizeJobLink} from './job-import.js?v=34';
 import {localToday, validDate} from './job-dates.js?v=23';
-import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
+import {isPreparingStatus, isApplication} from './job-metrics.js?v=52';
 
 export function createJobDiscovery({root, mode, getUserId, getProfile, getRecords, persist, discard, prepare, suggestResume, openResumes, escapeHtml, formatDate}) {
   const control = part => root.querySelector(`[data-job-${part}]`);
