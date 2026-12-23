@@ -1,8 +1,9 @@
-import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=30';
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=50';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {readPosting, searchCatalogs} from './job-catalogs.js?v=49';
+import {checkPosting, applyPostingCheck, postingLabels} from './posting-check.js?v=50';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=49';
 import {createJobDiscovery} from './job-discovery-ui.js?v=49';
 import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=49';
 import {buildCoverLetter} from './cover-letter.js?v=18';
@@ -17,11 +18,11 @@ import {
 } from './auth-utils.js?v=18';
 import {applicationFormDefaults, applicationFormRecord, applicationRecords, fitPercentage, hasPriorSubmission, isApplication, isPreparingStatus, savedJobFormDefaults, trackedRecords} from './job-metrics.js?v=24';
 import {buildJobEmail, emailFromJobDescription, jobEmailLinks} from './job-email.js?v=33';
-import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=30';
+import {followupTiming, groupPipelineRecords, hasPendingFollowup, isOverdueAwaitingFollowup} from './job-pipeline.js?v=50';
 import {
   EVENT_TYPES, INTERVIEW_STAGES, PROCESS_STAGES, REJECTION_REASONS, REJECTION_STAGES, REPORT_COUNTS,
   hasRecruiterInvitation, isProcessClosed, mergeProcessHistory, processEvents, processStageLabel, recordProcessEvent, resultFacts, resumeVersionLabel, summarizeSearch, UNSPECIFIED_RESUME
-} from './job-results.js?v=30';
+} from './job-results.js?v=50';
 import {createUserStorage} from './user-storage.js?v=25';
 import {createResumeService} from './resume-service.js?v=18';
 import {createResumeLibrary} from './resume-library.js?v=18';
@@ -39,7 +40,7 @@ import {
 import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
 const OPTIONS = {
-  status: ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Confirmação recebida', ...PROCESS_STAGES, 'Contratada', 'Rejeitada', 'Sem resposta', 'Retirada', 'Vaga cancelada ou suspensa', 'Oferta recusada', 'Descartada'],
+  status: ['Vaga salva', 'Avaliando', 'Para aplicar', 'Aplicada', 'Confirmação recebida', ...PROCESS_STAGES, 'Contratada', 'Rejeitada', 'Sem resposta', 'Retirada', 'Vaga cancelada ou suspensa', 'Oferta recusada', 'Vaga encerrada', 'Descartada'],
   source: ['LinkedIn', 'Site da empresa', 'Indicação', 'Recruiter/Headhunter', 'Indeed', 'Glassdoor', 'Gupy', 'Vagas.com', 'Comunidade/Grupo', 'Outro'],
   response: ['Não se aplica', 'Aguardando', 'Resposta positiva', 'Resposta negativa', 'Sem resposta'],
   priority: ['Alta', 'Média', 'Baixa'],
@@ -119,6 +120,7 @@ function recommendationPeriod(job, now) {
   const age = now - Date.parse(job.postedAt);
   return recommendationPeriods.find(days => age <= days * 86400000) ?? Infinity;
 }
+let postingRun = null;
 let recommendationRequest = null;
 let recommendedJobs = null;
 let recommendationNotice = '';
@@ -309,10 +311,13 @@ function renderJobs() {
       const timing = followupTiming(terminal ? null : record, localToday());
       const waitingLabel = isApplication(record) && resultFacts(record, localToday()).overdue ? noReplyLabel(record) : '';
       const next = terminal ? 'Processo encerrado' : record.nextAction || (record.followupDate ? `Fazer follow-up em ${formatDate(record.followupDate)}` : 'Defina a próxima ação');
+      const closedListing = record.status !== 'Vaga encerrada' && record.postingCheck?.link === record.jobLink
+        && record.postingCheck?.state === 'closed';
       const priority = record.priority || 'Não informada';
       const aria = [
         `Abrir vaga ${record.company || 'sem empresa'}, ${record.role || 'sem cargo'}`,
         `status ${record.status || 'não informado'}`,
+        closedListing ? 'Inscrições encerradas' : '',
         `prioridade ${priority}`,
         fit !== null ? `aderência ${fit} por cento` : '',
         waitingLabel,
@@ -327,6 +332,7 @@ function renderJobs() {
           </div>
           <div class="job-meta">
             <span class="chip ${statusTone(record.status)}">${escapeHtml(record.status || 'Sem status')}</span>
+            ${closedListing ? '<span class="chip warning">Inscrições encerradas</span>' : ''}
             ${waitingLabel && record.status !== 'Sem resposta' ? `<span class="chip warning">${escapeHtml(waitingLabel)}</span>` : ''}
             <span class="chip">${escapeHtml(record.source || 'Origem não informada')}</span>
             <span class="priority-label ${priorityClass(priority)}">Prioridade ${escapeHtml(priority)}</span>
@@ -788,6 +794,7 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
     ? `Constava na lista pública de vagas ativas em ${formatDate(checkedOn)}.`
     : `Link processado em ${formatDate(checkedOn)}. Situação da candidatura a confirmar.`);
   verification.textContent = [publishedOn && `Publicada em ${formatDate(publishedOn)}.`, verificationText].filter(Boolean).join(' ');
+  renderPostingCheck(record);
   $('#deleteJobBtn').hidden = !record?.id;
   $('#prepareEmailBtn').hidden = !record?.id;
   $('#prepareSavedJobBtn').hidden = !record?.jobDescription || !activeProfile();
@@ -801,10 +808,93 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
   else $('#company').focus();
 }
 
+function renderPostingCheck(record) {
+  $('#manualPostingPanel').hidden = !record?.id;
+  if (!record?.id) return;
+  const link = $('#jobLink').value.trim();
+  const changed = link !== (record.jobLink || '').trim();
+  $('#checkOnePosting').disabled = Boolean(postingRun) || !link || changed;
+  const check = record.postingCheck;
+  $('#manualPostingStatus').textContent = !link ? 'Sem link.' : changed ? 'Salve o novo link para verificá-lo.'
+    : check?.link === record.jobLink ? postingLabels[check.state] + ' · ' + formatDate(check.at.slice(0, 10))
+    : 'Anúncio ainda não verificado manualmente.';
+  const history = record.postingHistory || [];
+  $('#manualPostingHistory').hidden = !history.length;
+  $('#manualPostingHistory ul').replaceChildren(...history.slice().reverse().map(entry => {
+    const li = document.createElement('li');
+    li.textContent = [formatDate(entry.at.slice(0, 10)), postingLabels[entry.state], entry.to && entry.from + ' → ' + entry.to].filter(Boolean).join(' · ');
+    return li;
+  }));
+}
+
+async function verifySavedPostings(single) {
+  if (postingRun) return;
+  const targets = single ? records.filter(r => r.id === $('#id').value) : records;
+  const links = targets.filter(r => r.jobLink?.trim()).map(({id, jobLink}) => ({id, jobLink}));
+  const status = single ? $('#manualPostingStatus') : $('#batchCheckStatus');
+  if (!links.length || !navigator.onLine) {
+    status.textContent = !links.length ? 'Nenhuma vaga com link para verificar.' : 'Conecte-se à internet para verificar os anúncios.';
+    return;
+  }
+  if (single && links[0].jobLink.trim() !== $('#jobLink').value.trim()) return;
+  const controller = new AbortController();
+  postingRun = controller;
+  $('#checkAllPostings').disabled = true;
+  $('#checkOnePosting').disabled = true;
+  status.textContent = 'Verificando anúncios…';
+  let done = 0;
+  try {
+    const results = await mapLimited(links, 3, async target => {
+      controller.signal.throwIfAborted();
+      const state = await checkPosting(target.jobLink, {signal: controller.signal});
+      if (!single && !controller.signal.aborted) status.textContent = `Verificados ${++done} de ${links.length} anúncios…`;
+      return {target, state, at: new Date().toISOString()};
+    });
+    if (postingRun !== controller) return;
+    const counts = {open: 0, closed: 0, unknown: 0};
+    const updates = new Map();
+    for (const {value} of results) {
+      if (!value) continue;
+      const {target, state, at} = value;
+      const current = records.find(r => r.id === target.id);
+      if (!current || current.jobLink !== target.jobLink) continue;
+      const updated = applyPostingCheck(current, state, at);
+      updates.set(current.id, updated);
+      counts[state]++;
+      if (jobDialog.open && $('#id').value === current.id && $('#status').value === current.status && updated.status !== current.status) {
+        ensureSelectValue($('#status'), updated.status);
+        $('#status').value = updated.status;
+        updateApplicationDateField();
+        if ($('#nextAction').value === current.nextAction) $('#nextAction').value = updated.nextAction;
+        if ($('#followupDate').value === current.followupDate) $('#followupDate').value = updated.followupDate;
+      }
+    }
+    if (updates.size) {
+      records = records.map(r => updates.get(r.id) || r);
+      for (const [id, record] of updates) {
+        const pending = outbox.find(item => item.id === id);
+        if (pending) outbox = outbox.filter(item => item !== pending);
+        outbox.push({...pending, op: 'upsert', id, record, postingCheckOnly: !pending || pending.postingCheckOnly === true});
+      }
+      saveLocalRecords();
+      saveOutbox();
+      render();
+      void flushOutbox();
+    }
+    if (!single) status.textContent = `${counts.open} abertas · ${counts.closed} encerradas · ${counts.unknown} inconclusivas · ${targets.length - links.length} sem link.`;
+  } finally {
+    if (postingRun === controller) {
+      postingRun = null;
+      $('#checkAllPostings').disabled = false;
+      if (jobDialog.open) renderPostingCheck(records.find(r => r.id === $('#id').value));
+    }
+  }
+}
+
 function updateApplicationDateField() {
   const status = $('#status').value;
   const previous = records.find(record => record.id === jobForm.elements.namedItem('id').value);
-  $('#dateApplied').disabled = isPreparingStatus(status) && !hasPriorSubmission(previous, status);
+  $('#dateApplied').disabled = (status === 'Vaga encerrada' || isPreparingStatus(status)) && !hasPriorSubmission(previous, status);
   if ($('#dateApplied').disabled) $('#dateApplied').value = '';
 }
 
@@ -1743,6 +1833,10 @@ function switchDataContext(nextSession) {
   pendingResumeLibraryState = null;
   profileSyncPending = false;
   authoritativeResumeState = null;
+  postingRun?.abort();
+  postingRun = null;
+  $('#checkAllPostings').disabled = false;
+  $('#batchCheckStatus').textContent = '';
   recommendationRequest?.abort();
   recommendationRequest = null;
   recommendedJobs = null;
@@ -2317,7 +2411,7 @@ async function flushOutbox(force = false) {
         } else if (!error && result.payload && result.payload !== record) {
           const index = records.findIndex(item => item.id === record.id);
           if (index >= 0) {
-            records[index] = mergeProcessHistory(records[index], result.payload);
+            records[index] = mutation.postingCheckOnly && records[index] === record ? result.payload : mergeProcessHistory(records[index], result.payload);
             saveLocalRecords();
             render();
           }
@@ -2412,6 +2506,9 @@ function showViewFromLocation({focus = false} = {}) {
 }
 
 function setupEvents() {
+  $('#checkAllPostings').addEventListener('click', () => verifySavedPostings(false));
+  $('#checkOnePosting').addEventListener('click', () => verifySavedPostings(true));
+  $('#jobLink').addEventListener('input', () => renderPostingCheck(records.find(r => r.id === $('#id').value)));
   $('#findRecommendations').addEventListener('click', findRecommendations);
   for (const id of ['newDesktopBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
   $('#closeJobDialog').addEventListener('click', () => jobDialog.close());

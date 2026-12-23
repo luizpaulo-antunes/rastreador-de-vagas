@@ -84,6 +84,11 @@
           <p class="report-note" id="recommendationStatus" role="status"></p>
           <div id="recommendationCards" class="recommendation-grid"></div>
         </section>
+        <section class="side-card" aria-labelledby="manualChecksTitle">
+          <div class="dashboard-card-heading"><h3 id="manualChecksTitle">Situação dos anúncios</h3>
+            <button class="secondary-button" id="checkAllPostings" type="button">Verificar vagas com link</button></div>
+          <p id="batchCheckStatus" class="report-note" role="status"></p>
+        </section>
         <div class="dashboard-columns">
           <section class="side-card dashboard-card" aria-labelledby="dashboardFollowupsTitle">
             <div class="dashboard-card-heading">
@@ -354,6 +359,11 @@
             <label class="span-2">Cargo *<input id="role" name="role" required></label>
             <label class="span-2">Link da vaga<input id="jobLink" name="jobLink" type="url" inputmode="url"></label>
             <p class="report-note span-2" id="postingVerification" role="status" tabindex="-1" hidden></p>
+            <div id="manualPostingPanel" class="span-2" hidden>
+              <button type="button" id="checkOnePosting" class="secondary-button">Verificar esta vaga</button>
+              <p id="manualPostingStatus" class="report-note" role="status"></p>
+              <details id="manualPostingHistory" hidden><summary>Histórico do anúncio</summary><ul></ul></details>
+            </div>
             <label>Data encontrada<input id="dateFound" name="dateFound" type="date"></label>
             <label>Prioridade<select id="priority" name="priority"></select></label>
             <label>Origem<select id="source" name="source"></select></label>
@@ -749,6 +759,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=49"></script>
+  <script type="module" src="app.js?v=50"></script>
 </body>
 </html>

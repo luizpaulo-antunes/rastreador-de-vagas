@@ -1,4 +1,4 @@
-import {isProcessClosed} from './job-results.js?v=30';
+import {isProcessClosed} from './job-results.js?v=50';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=24';
 import {dayDiff, localToday, validDate} from './job-dates.js?v=23';
 
@@ -48,7 +48,7 @@ const STATUS_GROUPS = new Map([
     .map(status => [normalizeText(status), 'waiting']),
   ...['Vaga salva', 'Avaliando', 'Para aplicar']
     .map(status => [normalizeText(status), 'prepare']),
-  ...['Contratada', 'Rejeitada', 'Vaga cancelada ou suspensa', 'Oferta recusada', 'Retirada', 'Descartada']
+  ...['Contratada', 'Rejeitada', 'Vaga cancelada ou suspensa', 'Oferta recusada', 'Retirada', 'Vaga encerrada', 'Descartada']
     .map(status => [normalizeText(status), 'closed'])
 ]);
 

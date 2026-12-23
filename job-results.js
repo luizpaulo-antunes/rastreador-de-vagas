@@ -30,7 +30,7 @@ export const REPORT_COUNTS = [
 ];
 
 const TERMINAL_STATUSES = new Set([
-  'Descartada', ...Object.values(EVENT_TYPES).filter(type => type.terminal).map(type => type.status)
+  'Vaga encerrada', 'Descartada', ...Object.values(EVENT_TYPES).filter(type => type.terminal).map(type => type.status)
 ].map(status => status.toLocaleLowerCase('pt-BR')));
 
 export function isProcessClosed(status) {
