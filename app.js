@@ -441,6 +441,14 @@ async function findRecommendations() {
 
 function renderDashboard(followups) {
   renderRecommendations();
+  const closed = records.filter(record => record.postingCheck?.state === 'closed' && record.postingCheck.link === record.jobLink);
+  $('#closedPostingSection').hidden = !closed.length;
+  $('#closedPostingList').innerHTML = closed.map(record => `
+    <button class="dashboard-activity-row" type="button" data-edit-id="${escapeHtml(record.id)}">
+      <span><strong>${escapeHtml(record.role || 'Vaga sem título')}</strong>
+      <span>${escapeHtml(record.company || 'Empresa não informada')} · Situação no rastreador: ${escapeHtml(record.status || 'Não informada')}</span></span>
+      <span>Abrir cadastro</span>
+    </button>`).join('');
   $('#dashboardFollowups').innerHTML = followupRows(followups.slice(0, 4));
   const today = localToday();
   const activity = records.flatMap(record => {
@@ -881,7 +889,11 @@ async function verifySavedPostings(single) {
       render();
       void flushOutbox();
     }
-    if (!single) status.textContent = `${counts.open} abertas · ${counts.closed} encerradas · ${counts.unknown} inconclusivas · ${targets.length - links.length} sem link.`;
+    if (!single) {
+      const countLabel = (n, singular) => `${n} ${singular}${n === 1 ? '' : 's'}`;
+      status.textContent = [countLabel(counts.open, 'aberta'), countLabel(counts.closed, 'encerrada'),
+        countLabel(counts.unknown, 'inconclusiva'), `${targets.length - links.length} sem link`].join(' · ') + '.';
+    }
   } finally {
     if (postingRun === controller) {
       postingRun = null;
