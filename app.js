@@ -8,6 +8,7 @@ import {checkPosting, applyPostingCheck, postingLabels, reconcilePostingClosure}
 import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=49';
 import {createJobDiscovery} from './job-discovery-ui.js?v=53';
 import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=49';
+import {recordFromDiscoveredPosting} from './job-posting-record.js?v=1';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -120,6 +121,7 @@ let recommendationRequest = null;
 let recommendedJobs = null;
 let recommendationNotice = '';
 let activeView = 'dashboard';
+let pendingPipelineFilter = '';
 
 const VIEW_HASHES = {
   dashboard: '#inicio', search: '#buscar', import: '#importar', pipeline: '#candidaturas',
@@ -412,12 +414,35 @@ function renderRecommendations() {
   }
   $('#recommendationStatus').textContent = recommendationRequest ? 'Consultando as fontes de vagas…' : [summary, recommendationNotice].filter(Boolean).join(' ');
   $('#recommendationCards').innerHTML = jobs.map(job => {
-    const score = job.analysis.overallScore;
+    const score = job.analysis?.overallScore;
     const fit = score == null ? 'Aderência parcial' : `Aderência de ${score}%`;
-    return `<article><small>${escapeHtml(job.company)}</small><h4>${escapeHtml(job.title)}</h4>
-      <p class="report-note">${escapeHtml(fit)} · Publicada em ${escapeHtml(formatDate(job.postedAt.slice(0, 10), true))}</p>
-      <a class="text-button" href="${escapeHtml(normalizeJobLink(job.link))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir anúncio: ${escapeHtml(job.title)}">Abrir anúncio ↗</a></article>`;
+    const posted = job.postedAt?.slice(0, 10);
+    const postedLabel = validDate(posted) ? formatDate(posted, true) : 'data não informada';
+    const key = postingKey(job.link);
+    return `<article class="opportunity-card recommendation-card" data-posting-key="${escapeHtml(key)}">
+      <small>${escapeHtml(job.company)}</small>
+      <h4>${escapeHtml(job.title)}</h4>
+      <p class="report-note">${escapeHtml(fit)} · Publicada em ${escapeHtml(postedLabel)}</p>
+      <div class="discovery-card-actions">
+        <button type="button" class="text-button" data-recommendation-save>Salvar para aplicar</button>
+        <button type="button" class="text-button" data-recommendation-prepare>Ver aderência</button>
+        <a class="text-button" href="${escapeHtml(normalizeJobLink(job.link))}" target="_blank" rel="noopener noreferrer">Abrir anúncio ↗</a>
+      </div>
+    </article>`;
   }).join('');
+}
+
+function recommendationJobFromKey(key) {
+  if (!key || !recommendedJobs?.length) return null;
+  return recommendedJobs.find(job => postingKey(job.link) === key) || null;
+}
+
+function saveRecommendationFromDashboard(job) {
+  if (!job) return;
+  const saved = persistDiscoveredJobs([job]);
+  if (saved) showToast(`${saved === 1 ? 'Vaga salva' : 'Vagas salvas'} em Para preparar`);
+  else showToast('Esta vaga já está no rastreador.');
+  renderRecommendations();
 }
 
 async function findRecommendations() {
@@ -474,7 +499,7 @@ function renderDashboard(followups) {
   });
   if (prepareCount) {
     const label = prepareCount === 1 ? '1 vaga pronta para aplicar' : `${prepareCount} vagas prontas para aplicar`;
-    priorityRows.push(`<a class="dashboard-feed-item is-action" href="#candidaturas"><span><strong>${escapeHtml(label)}</strong><span>Revise na etapa Para preparar</span></span><span aria-hidden="true">→</span></a>`);
+    priorityRows.push(`<a class="dashboard-feed-item is-action" href="#candidaturas" data-pipeline-focus="prepare"><span><strong>${escapeHtml(label)}</strong><span>Revise na etapa Para preparar</span></span><span aria-hidden="true">→</span></a>`);
   }
   if (closed.length) {
     priorityRows.push(`<button class="dashboard-feed-item is-static" type="button" data-open-health="postingHealthPanel"><span><strong>${closed.length} anúncio${closed.length === 1 ? '' : 's'} com inscrição encerrada</strong><span>Confira na saúde dos anúncios</span></span><span aria-hidden="true">↗</span></button>`);
@@ -1130,22 +1155,9 @@ function persistDiscoveredJobs(jobs, dateApplied) {
     const profile = activeProfile();
     for (const job of jobs) {
       if (isSylisionPosting(job) || existingPosting(job, records) || existingPosting(job, [...updated.values()])) continue;
+      if (!job.title?.trim() || !job.company?.trim() || !job.link) continue;
       const id = uid();
-      const platform = job.platform || postingPlatform(job.link);
-      const fit = profile ? analyzeJobDescription(job.description, {profile, title: job.title}).overallScore : null;
-      updated.set(id, {
-        ...savedJobFormDefaults(), id, updatedAt,
-        company: job.company.trim(), role: job.title.trim(), jobLink: job.link, dateFound: today,
-        source: isLinkedInJobLink(job.link) ? 'LinkedIn' : platform === 'Gupy' ? 'Gupy' : 'Site da empresa',
-        sourceDetail: platform, postingPlatform: platform,
-        ...(job.alternateLinks?.length ? {alternateLinks: job.alternateLinks.filter(Boolean)} : {}),
-        postingCheckedAt: job.checkedAt || updatedAt, postingVerification: job.verification || 'unconfirmed',
-        postingDate: validDate(job.postedAt?.slice(0, 10)) || '',
-        jobDescription: job.description || '', contactEmail: emailFromJobDescription(job.description || ''),
-        arrangement: workMode(job) === 'remote' ? ['Remoto', job.location].filter(Boolean).join(' · ') : (job.location || ''),
-        contract: job.contract || 'Não informado',
-        priority: 'Média', fit: String(fit ?? '')
-      });
+      updated.set(id, recordFromDiscoveredPosting(job, {id, profile, today, updatedAt}));
     }
   }
   if (!updated.size) return 0;
@@ -2557,6 +2569,13 @@ function showViewFromLocation({focus = false} = {}) {
     if (active) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
+  if (activeView === 'pipeline' && pendingPipelineFilter) {
+    ensureSelectValue($('#statusFilter'), pendingPipelineFilter);
+    $('#statusFilter').value = pendingPipelineFilter;
+    pendingPipelineFilter = '';
+    renderJobs();
+    updateFilterCount();
+  }
   renderCompanies();
   jobDiscovery[activeView]?.activate();
   if (!focus) return;
@@ -2569,6 +2588,21 @@ function setupEvents() {
   $('#checkOnePosting').addEventListener('click', () => verifySavedPostings(true));
   $('#jobLink').addEventListener('input', () => renderPostingCheck(records.find(r => r.id === $('#id').value)));
   $('#findRecommendations').addEventListener('click', findRecommendations);
+  $('#recommendationCards').addEventListener('click', event => {
+    const card = event.target.closest('[data-posting-key]');
+    if (!card) return;
+    const job = recommendationJobFromKey(card.dataset.postingKey);
+    if (!job) return;
+    if (event.target.closest('[data-recommendation-save]')) {
+      event.preventDefault();
+      saveRecommendationFromDashboard(job);
+      return;
+    }
+    if (event.target.closest('[data-recommendation-prepare]')) {
+      event.preventDefault();
+      prepareDiscoveredJob(job);
+    }
+  });
   for (const id of ['newDesktopBtn', 'emptyNewBtn']) $(`#${id}`).addEventListener('click', () => openJobForm());
   $('#closeJobDialog').addEventListener('click', () => jobDialog.close());
   $('#prepareSavedJobBtn').addEventListener('click', () => {
@@ -2678,6 +2712,8 @@ function setupEvents() {
   $('#searchFilter').addEventListener('input', renderJobs);
   for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).addEventListener('change', render);
   $('#mainContent').addEventListener('click', event => {
+    const pipelineFocus = event.target.closest('[data-pipeline-focus]');
+    if (pipelineFocus?.dataset.pipelineFocus === 'prepare') pendingPipelineFilter = 'Para aplicar';
     const health = event.target.closest('[data-open-health]');
     if (health) {
       const panel = document.getElementById(health.dataset.openHealth);
