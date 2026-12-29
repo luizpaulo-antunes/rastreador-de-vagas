@@ -116,7 +116,37 @@ main { width: min(1240px, 100%); margin: 0 auto; padding: 24px 16px calc(112px +
 .dash-kpi-detail { margin: 4px 0 0; color: var(--ink-tertiary); font-size: .8125rem; line-height: 1.4; }
 .dash-kpi-primary .dash-kpi-detail { color: var(--accent-strong); }
 
-.dashboard-layout { display: grid; gap: 16px; }
+.dashboard-layout { display: grid; gap: 16px; align-items: start; }
+.dashboard-layout-stack { grid-template-columns: minmax(0, 1fr); }
+.dashboard-panel-span { grid-column: 1 / -1; }
+.count-pill { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 999px; color: var(--accent-strong); background: var(--accent-surface); font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dashboard-steps { margin: 0; padding-inline-start: 20px; color: var(--ink-secondary); font-size: .875rem; line-height: 1.55; }
+.dashboard-steps li + li { margin-top: 8px; }
+.dashboard-disclosure { border-top: 1px solid var(--line); }
+.dashboard-disclosure summary { min-height: 44px; padding-block: 10px; color: var(--ink); font-size: .875rem; font-weight: 650; cursor: pointer; list-style: none; }
+.dashboard-disclosure summary::-webkit-details-marker { display: none; }
+.dashboard-disclosure[open] { padding-bottom: 8px; }
+.discovery-output { margin-top: 16px; }
+.discovery-output-inner { display: grid; gap: 12px; min-width: 0; }
+.discovery-output .discovery-panel-lead:empty, .discovery-output-inner > .dashboard-panel-lead:empty { display: none; }
+.discovery-actions-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-left: auto; }
+.opportunity-grid, .recommendation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.discovery-output, .dashboard-panel-discover { container-type: inline-size; }
+@container (max-width: 700px) { .opportunity-grid, .recommendation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 460px) { .opportunity-grid, .recommendation-grid { grid-template-columns: minmax(0, 1fr); } }
+.opportunity-card, .recommendation-grid article { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-soft); overflow-wrap: anywhere; }
+.opportunity-card p, .recommendation-grid h4, .recommendation-grid p { margin: 0; }
+.opportunity-empty { display: grid; gap: 8px; padding: 8px 2px; }
+.report-status { max-width: 42rem; margin: 0 0 16px; }
+.insights-page .report-grid { margin-top: 4px; }
+.pipeline-list-panel { padding-top: 14px; }
+.pipeline-list-panel .job-list { margin-top: 0; }
+.dashboard-panel .filter-panel { margin: 12px 0 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+.dashboard-panel .search-row { margin-top: 4px; }
+.dashboard-feed .followup-item { border-top: 1px solid var(--line); padding-inline: 2px; }
+.dashboard-feed .followup-item:first-child { border-top: 0; }
+.source-list.dashboard-feed .source-item { border-top: 1px solid var(--line); }
+#sourceStats.source-list { display: grid; }
 .dashboard-panel { padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .dashboard-panel-head, .dashboard-panel-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 10px; }
 .dashboard-panel-summary { margin-bottom: 0; list-style: none; cursor: pointer; }
@@ -152,13 +182,9 @@ main { width: min(1240px, 100%); margin: 0 auto; padding: 24px 16px calc(112px +
 .metric-primary span, .metric-primary small { color: var(--accent-strong); }
 
 .dashboard-panel-discover { container-type: inline-size; }
-.recommendation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-@container (max-width: 700px) { .recommendation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (max-width: 460px) { .recommendation-grid { grid-template-columns: minmax(0, 1fr); } }
-.recommendation-grid:not(:empty) { margin-top: 12px; }
-.recommendation-grid article { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-soft); overflow-wrap: anywhere; }
-.recommendation-grid h4, .recommendation-grid p { margin: 0; }
-.recommendation-grid a { align-self: start; margin-top: auto; padding-inline: 0; }
+.recommendation-grid:not(:empty), .opportunity-grid:not(:empty) { margin-top: 4px; }
+.recommendation-grid a, .opportunity-card .text-button, .opportunity-card a { align-self: start; margin-top: auto; padding-inline: 0; }
+.discovery-card.opportunity-card { display: flex; flex-direction: column; }
 .discovery-help h3 { margin: 0; font-size: 1.0625rem; letter-spacing: -.015em; }
 .dashboard-panel-head .text-button { padding-inline: 0; font-size: .8125rem; }
 .closed-posting-list { list-style: none; margin: 0; padding: 0; }
@@ -369,12 +395,15 @@ legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1
 .discovery-help > [data-job-google] { margin-top: 8px; }
 .catalog-status { padding-block: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; font-size: .8125rem; }
 .catalog-status p { margin-top: 3px; font-size: inherit; }
-.discovery-status { margin: 16px 0 12px; color: var(--ink-secondary); font-size: .875rem; line-height: 1.45; scroll-margin-top: 88px; }
+.discovery-status { color: var(--ink-secondary); font-size: .875rem; line-height: 1.45; scroll-margin-top: 88px; }
 .discovery-status:empty { display: none; }
-.discovery-options, .discovery-actions, .discovery-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.discovery-options, .discovery-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.discovery-actions { flex-wrap: wrap; gap: 8px 14px; width: 100%; }
+.discovery-actions[data-job-actions][hidden] { display: none; }
 .discovery-check { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; }
 .discovery-check input { width: 20px; height: 20px; padding: 0; margin: 0; flex: none; accent-color: var(--accent); }
-.discovery-card { display: grid; gap: 7px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); overflow-wrap: anywhere; }
+.discovery-card { gap: 7px; overflow-wrap: anywhere; }
+.discovery-card:not(.opportunity-card) { display: grid; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .discovery-card p { margin: 0; }
 .discovery-card-title { gap: 12px; }
 .discovery-card-title strong { display: block; color: var(--ink); font-size: .9875rem; line-height: 1.35; }
@@ -384,9 +413,7 @@ legend { width: 100%; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1
 .discovery-card .text-button { padding-inline: 0; }
 .discovery-card a { color: var(--accent); }
 .discovery-card summary { min-height: 44px; padding-block: 10px; cursor: pointer; color: var(--ink-secondary); }
-.discovery-actions { justify-content: space-between; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .discovery-actions label { flex: 1 1 140px; max-width: 220px; }
-.discovery-actions + .discovery-results { margin-top: 8px; }
 .email-body { display: grid; gap: 16px; }
 .email-context { margin: 0; color: var(--ink-secondary); overflow-wrap: anywhere; }
 .email-body .form-grid > button { align-self: end; }
@@ -576,7 +603,7 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
 @media (min-width: 680px) {
   .sync-pill { display: inline-flex; }
   .dashboard-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dashboard-layout { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); align-items: start; }
+  .dashboard-layout:not(.dashboard-layout-stack) { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); }
   .dashboard-panel-discover { grid-column: 1 / -1; }
   .dashboard-panel-health { grid-column: 1 / -1; }
   .metrics { grid-template-columns: repeat(4, 1fr); }

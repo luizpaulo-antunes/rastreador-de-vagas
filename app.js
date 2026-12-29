@@ -6,7 +6,7 @@ import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=3
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
 import {checkPosting, applyPostingCheck, postingLabels, reconcilePostingClosure} from './posting-check.js?v=52';
 import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=49';
-import {createJobDiscovery} from './job-discovery-ui.js?v=52';
+import {createJobDiscovery} from './job-discovery-ui.js?v=53';
 import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=49';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
@@ -260,6 +260,10 @@ function hasActiveJobFilters() {
   );
 }
 
+function setMetric(name, value) {
+  for (const element of document.querySelectorAll(`[data-metric="${name}"]`)) element.textContent = value;
+}
+
 function renderMetrics(followups) {
   const tracked = trackedRecords(records);
   const applied = applicationRecords(records);
@@ -270,22 +274,33 @@ function renderMetrics(followups) {
   const dueToday = followups.filter(record => record.followupDate === today).length;
   const prepare = records.filter(record => record.status === 'Para aplicar').length;
   const savedOnly = records.filter(record => record.status === 'Vaga salva' || record.status === 'Avaliando').length;
-  $('#metricApplications').textContent = applied.length;
-  $('#metricResponse').textContent = applied.length ? `${percent(replies.length, applied.length)}%` : '—';
-  $('#metricInterview').textContent = interviews.length;
-  $('#metricFollowups').textContent = followups.length;
+  setMetric('applications', applied.length);
+  setMetric('response', applied.length ? `${percent(replies.length, applied.length)}%` : '—');
+  setMetric('interview', interviews.length);
+  setMetric('followups', followups.length);
   const followupDetail = [
     overdue ? `${overdue} ${overdue === 1 ? 'atrasado' : 'atrasados'}` : '',
     dueToday ? `${dueToday} para hoje` : ''
   ].filter(Boolean).join(' · ');
-  $('#metricFollowupDetail').textContent = followupDetail || (followups.length ? 'agendados' : 'nada agendado');
+  setMetric('followup-detail', followupDetail || (followups.length ? 'agendados' : 'nada agendado'));
   const briefBits = [
     `Você acompanha ${tracked.length} ${tracked.length === 1 ? 'vaga' : 'vagas'} no total`
   ];
   if (prepare) briefBits.push(`${prepare} ${prepare === 1 ? 'pronta para aplicar' : 'prontas para aplicar'}`);
   if (savedOnly) briefBits.push(`${savedOnly} ainda em avaliação`);
-  $('#dashboardBrief').textContent = `${briefBits.join(' · ')}.`;
+  const brief = `${briefBits.join(' · ')}.`;
+  $('#dashboardBrief').textContent = brief;
   $('#pipelineBrief').textContent = `Funil por etapa · ${tracked.length} ${tracked.length === 1 ? 'vaga rastreada' : 'vagas rastreadas'}${prepare ? ` · ${prepare} para enviar` : ''}.`;
+  const searchBrief = prepare
+    ? `${prepare} ${prepare === 1 ? 'vaga pronta' : 'vagas prontas'} no pipeline · busca até 10 anúncios novos fora do rastreador.`
+    : 'Busca anúncios alinhados ao currículo e fora do que você já cadastrou.';
+  const importBrief = prepare
+    ? `${prepare} aguardando envio · importe mais links para ampliar o funil.`
+    : 'Cole links públicos para cadastrar em lote em Para preparar.';
+  const searchBriefEl = $('#searchBrief');
+  const importBriefEl = $('#importBrief');
+  if (searchBriefEl) searchBriefEl.textContent = searchBrief;
+  if (importBriefEl) importBriefEl.textContent = importBrief;
   $('#dashboardDate').dateTime = today;
   $('#dashboardDate').textContent = new Intl.DateTimeFormat('pt-BR', {day: 'numeric', month: 'long'}).format(new Date(`${today}T12:00:00`));
 }
@@ -582,6 +597,7 @@ function renderSearchReport() {
   $('#reportRejectionTotal').textContent = report.counts.rejections;
   $('#reportNoRejections').hidden = Boolean(report.rejections.length);
   $('#reportRejections').innerHTML = report.rejections.map(({stage, count}) => `<div><dt>${escapeHtml(stage)}</dt><dd>${count}</dd></div>`).join('');
+  $('#sourceStats').className = 'source-list dashboard-feed';
   $('#sourceStats').innerHTML = report.sources.map(group => group.label === 'Origem não informada'
     ? `<div class="source-item">${reportGroupCopy(group)}</div>`
     : `<button class="source-item" type="button" data-source-value="${escapeHtml(group.label)}">${reportGroupCopy(group)}</button>`).join('');
@@ -677,6 +693,10 @@ function renderCompanies() {
   if (filters.from && filters.to && filters.from > filters.to) summary = 'A data final deve ser igual ou posterior à inicial.';
   else if (!totalApplications) summary = 'As empresas aparecerão aqui após o primeiro envio.';
   else if (!companies.length) summary = 'Nenhuma candidatura corresponde aos filtros.';
+  setMetric('company-count', companies.length);
+  setMetric('company-applications', count);
+  setMetric('company-replies', `${replies} com retorno`);
+  setMetric('company-rate', count ? `${percent(replies, count)}%` : '—');
   if (!totalApplications) {
     $('#companiesBrief').textContent = 'Uma visão por empresa depois do primeiro envio de candidatura.';
   } else if (filters.from && filters.to && filters.from > filters.to) {
@@ -685,7 +705,7 @@ function renderCompanies() {
     const rate = count ? `${percent(replies, count)}% com retorno` : 'sem retornos ainda';
     $('#companiesBrief').textContent = `${companies.length} ${companies.length === 1 ? 'empresa' : 'empresas'} · ${count} ${count === 1 ? 'envio' : 'envios'} · ${rate}.`;
   }
-  $('#companySummary').textContent = summary;
+  $('#companySummary').textContent = summary && companies.length ? summary : '';
   cards.innerHTML = companies.map(group => {
     return `<article class="company-card"><header>${companyAvatar(group.name)}<div><h3>${escapeHtml(group.name)}</h3>
       <small>${group.jobs.length} ${group.jobs.length === 1 ? 'candidatura' : 'candidaturas'}</small></div></header>

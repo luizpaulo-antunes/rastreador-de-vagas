@@ -125,7 +125,7 @@ test('resumo do pipeline separa vagas rastreadas de candidaturas enviadas', () =
   ];
   assert.deepEqual(trackedRecords(records).map(record => record.id), ['1', '2', '3', '4']);
   assert.deepEqual(applicationRecords(records).map(record => record.id), ['2', '3']);
-  assert.match(appSource, /metricApplications'\)\.textContent = applied\.length/);
+  assert.match(appSource, /setMetric\('applications', applied\.length\)/);
   assert.match(appSource, /dashboardBrief'\)\.textContent/);
   assert.match(indexHtml, /id="metricApplications"/);
   assert.match(indexHtml, /id="dashboardBrief"/);
