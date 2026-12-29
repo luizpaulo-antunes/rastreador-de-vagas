@@ -323,7 +323,13 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       card.querySelector(incomplete.title?.trim() ? '[data-discovery-field="company"]' : '[data-discovery-field="title"]').focus();
       return;
     }
-    const saved = persist(selected, applied ? date.value : '');
+    const payload = selected.map(job => ({
+      ...job,
+      title: job.title?.trim() || '',
+      company: job.company?.trim() || '',
+      description: job.description?.trim() || job.description || ''
+    }));
+    const saved = persist(payload, applied ? date.value : '');
     if (applied) items = currentItems();
     if (searchMatches) items = searchItems();
     notice = applied

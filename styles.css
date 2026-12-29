@@ -184,6 +184,7 @@ main { width: min(1240px, 100%); margin: 0 auto; padding: 24px 16px calc(112px +
 .dashboard-panel-discover { container-type: inline-size; }
 .recommendation-grid:not(:empty), .opportunity-grid:not(:empty) { margin-top: 4px; }
 .recommendation-grid a, .opportunity-card .text-button, .opportunity-card a { align-self: start; margin-top: auto; padding-inline: 0; }
+.recommendation-card .discovery-card-actions { margin-top: 4px; }
 .discovery-card.opportunity-card { display: flex; flex-direction: column; }
 .discovery-help h3 { margin: 0; font-size: 1.0625rem; letter-spacing: -.015em; }
 .dashboard-panel-head .text-button { padding-inline: 0; font-size: .8125rem; }
