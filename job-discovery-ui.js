@@ -170,7 +170,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       const needsReview = !search && !applied && link && !blocked;
       const title = duplicate?.role || job.title || (blocked ? (job.platform ? 'Anúncio na ' + job.platform : 'Link indisponível') : 'Vaga a completar');
       const company = duplicate?.company || job.company;
-      return `<article class="discovery-card" data-discovery-index="${index}">
+      return `<article class="discovery-card opportunity-card" data-discovery-index="${index}">
         <label class="discovery-check discovery-card-title">
           <input type="checkbox" data-discovery-select ${job.selected && !blocked ? 'checked' : ''} ${blocked ? 'disabled' : ''}>
           <span><strong>${escapeHtml(title)}</strong>${company ? `<span>${escapeHtml(company)}</span>` : ''}</span>
@@ -196,7 +196,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       </article>`;
     }).join('');
     if (applied && !items.length) {
-      results.innerHTML = '<div class="side-card"><p class="empty-inline">Nenhuma vaga aguardando candidatura.</p><a class="text-button" href="#importar">Importar vagas</a></div>';
+      results.innerHTML = '<div class="empty-inline opportunity-empty"><p>Nenhuma vaga aguardando candidatura.</p><a class="text-button" href="#importar">Importar vagas</a></div>';
     }
     updateActions();
     status.textContent = notice;
