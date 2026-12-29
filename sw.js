@@ -1,9 +1,9 @@
-const CACHE_NAME = 'minhas-vagas-v57';
+const CACHE_NAME = 'minhas-vagas-v58';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css?v=57',
-  './app.js?v=56',
+  './app.js?v=58',
   './job-posting-record.js?v=1',
   './job-companies.js?v=43',
   './job-records.js?v=43',
@@ -13,7 +13,7 @@ const APP_SHELL = [
   './job-discovery-ui.js?v=53',
   './job-catalogs.js?v=49',
   './auth-utils.js?v=18',
-  './job-sync.js?v=52',
+  './job-sync.js?v=58',
   './job-dates.js?v=23',
   './experience-years.js?v=27',
   './job-metrics.js?v=52',
@@ -29,7 +29,7 @@ const APP_SHELL = [
   './user-profile.js?v=33',
   './account-isolation.js?v=18',
   './cover-letter.js?v=18',
-  './posting-check.js?v=52',
+  './posting-check.js?v=58',
   './config.js',
   './manifest.webmanifest',
   './icons/icon.svg',

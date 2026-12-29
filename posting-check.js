@@ -47,6 +47,10 @@ export async function checkPosting(value, {signal, fetchPage = fetch} = {}) {
       signal: AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]),
       headers: tenant && id ? {'X-Tenant': tenant} : native ? {} : {Accept: 'application/json', 'X-Respond-With': 'html+content', 'X-No-Cache': 'true'}
     });
+    if (lever && response.status === 404 && !response.redirected) {
+      const error = await response.json();
+      return error?.ok === false && error.error === 'Document not found' ? 'closed' : 'unknown';
+    }
     if (!response.ok) return 'unknown';
     const json = await response.json();
     if (!native) return readerState(json.data, link);

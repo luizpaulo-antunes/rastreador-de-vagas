@@ -43,3 +43,22 @@ test('migra encerramento já confirmado sem repetir a consulta nem duplicar o hi
   assert.equal(reconcilePostingClosure(after), after);
   assert.equal(reconcilePostingClosure({...before, jobLink:link+'/outra'}).status, 'Aplicada');
 });
+
+test('Lever encerra a vaga quando a API confirma que o anúncio foi removido', async () => {
+  const id = '7c4457d5-18b8-4fcd-aff5-69063dee1136';
+  const jobLink = 'https://jobs.lever.co/ciandt/' + id;
+  const state = await checkPosting(jobLink, {fetchPage: async endpoint => {
+    assert.equal(endpoint, 'https://api.lever.co/v0/postings/ciandt/' + id + '?mode=json');
+    return Response.json({ok: false, error: 'Document not found'}, {status: 404});
+  }});
+  assert.equal(state, 'closed');
+  assert.equal(applyPostingCheck({jobLink, status: 'Aplicada'}, state, at).status, 'Vaga encerrada');
+
+  for (const response of [
+    new Response('Not found', {status: 404}),
+    Response.json({error: 'Unknown route'}, {status: 404}),
+    Response.json({ok: false, error: 'Document not found'}, {status: 503})
+  ]) {
+    assert.equal(await checkPosting(jobLink, {fetchPage: async () => response}), 'unknown');
+  }
+});

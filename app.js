@@ -1,10 +1,10 @@
 import {summarizeCompanies} from './job-companies.js?v=43';
 import {normalizeJobRecord, parseJobBackup, restoreJobBackup, uid} from './job-records.js?v=43';
-import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=52';
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=58';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {checkPosting, applyPostingCheck, postingLabels, reconcilePostingClosure} from './posting-check.js?v=52';
+import {checkPosting, applyPostingCheck, postingLabels, reconcilePostingClosure} from './posting-check.js?v=58';
 import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=49';
 import {createJobDiscovery} from './job-discovery-ui.js?v=53';
 import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=49';

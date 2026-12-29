@@ -1,4 +1,4 @@
-import {applyPostingCheck, reconcilePostingClosure} from './posting-check.js?v=52';
+import {applyPostingCheck, reconcilePostingClosure} from './posting-check.js?v=58';
 import {mergeProcessHistory} from './job-results.js?v=52';
 
 // A deleted row retains only its identity. Even an offline edit queued before
