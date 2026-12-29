@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=48">
+  <link rel="stylesheet" href="styles.css?v=55">
 </head>
 <body>
   <div class="app-shell">
@@ -63,61 +63,88 @@
     </nav>
 
     <main id="mainContent">
-      <section class="app-page" data-page="dashboard" aria-labelledby="dashboardTitle">
-        <div class="page-heading">
-          <h2 id="dashboardTitle" tabindex="-1">Visão geral</h2>
-          <time id="dashboardDate" class="dashboard-date"></time>
-        </div>
-        <div class="metrics dashboard-metrics" aria-label="Resumo das candidaturas">
-          <article class="metric metric-primary">
-            <span>Vagas rastreadas</span><strong id="metricApplied">0</strong><small id="metricApplications">0 candidaturas enviadas</small>
-          </article>
-          <article class="metric"><span>Taxa de retorno</span><strong id="metricResponse">—</strong><small>de todas as candidaturas</small></article>
-          <article class="metric"><span>Processos seletivos</span><strong id="metricInterview">0</strong><small>ativos</small></article>
-          <article class="metric"><span>Follow-ups</span><strong id="metricFollowups">0</strong><small id="metricFollowupDetail">pendentes</small></article>
-        </div>
-        <section class="side-card dashboard-recommendations" aria-labelledby="recommendationsTitle">
-          <div class="dashboard-card-heading">
-            <h3 id="recommendationsTitle">Vagas recentes para você</h3>
-            <button id="findRecommendations" class="secondary-button" type="button">Buscar vagas</button>
+      <section class="app-page dashboard-page" data-page="dashboard" aria-labelledby="dashboardTitle">
+        <header class="dashboard-hero">
+          <div class="dashboard-hero-copy">
+            <p class="eyebrow">Painel da busca</p>
+            <h2 id="dashboardTitle" tabindex="-1">Início</h2>
+            <p id="dashboardBrief" class="dashboard-brief"></p>
           </div>
-          <p class="report-note" id="recommendationStatus" role="status"></p>
-          <div id="recommendationCards" class="recommendation-grid"></div>
-        </section>
-        <section class="side-card" aria-labelledby="manualChecksTitle">
-          <div class="dashboard-card-heading"><h3 id="manualChecksTitle">Situação dos anúncios</h3>
-            <button class="secondary-button" id="checkAllPostings" type="button">Verificar vagas com link</button></div>
-          <p id="batchCheckStatus" class="report-note" role="status"></p>
-          <section id="closedPostingSection" aria-labelledby="closedPostingTitle" hidden>
-            <h4 id="closedPostingTitle">Anúncios com inscrições encerradas</h4>
-            <div id="closedPostingList" class="dashboard-list"></div>
-          </section>
-        </section>
-        <div class="dashboard-columns">
-          <section class="side-card dashboard-card" aria-labelledby="dashboardFollowupsTitle">
-            <div class="dashboard-card-heading">
-              <h3 id="dashboardFollowupsTitle">Próximos follow-ups</h3>
-              <a class="text-button" href="#follow-ups">Ver agenda</a>
+          <time id="dashboardDate" class="dashboard-date"></time>
+        </header>
+
+        <div class="dashboard-kpis" aria-label="Indicadores da busca">
+          <article class="dash-kpi dash-kpi-primary">
+            <span class="dash-kpi-label">Candidaturas enviadas</span>
+            <strong id="metricApplications" class="dash-kpi-value">0</strong>
+            <p class="dash-kpi-detail"><span id="metricResponse">—</span> com retorno</p>
+          </article>
+          <article class="dash-kpi">
+            <span class="dash-kpi-label">Em processo seletivo</span>
+            <strong id="metricInterview" class="dash-kpi-value">0</strong>
+            <p class="dash-kpi-detail">etapas ativas no funil</p>
+          </article>
+          <article class="dash-kpi">
+            <span class="dash-kpi-label">Follow-ups pendentes</span>
+            <strong id="metricFollowups" class="dash-kpi-value">0</strong>
+            <p class="dash-kpi-detail" id="metricFollowupDetail">nada agendado</p>
+          </article>
+        </div>
+
+        <div class="dashboard-layout">
+          <section class="dashboard-panel dashboard-panel-priority" aria-labelledby="dashboardPriorityTitle">
+            <div class="dashboard-panel-head">
+              <h3 id="dashboardPriorityTitle">O que fazer agora</h3>
+              <a class="text-button" href="#follow-ups">Agenda completa</a>
             </div>
-            <div id="dashboardFollowups" class="dashboard-list"></div>
+            <div id="dashboardPriorityList" class="dashboard-feed"></div>
           </section>
-          <section class="side-card dashboard-card" aria-labelledby="dashboardActivityTitle">
-            <div class="dashboard-card-heading">
-              <h3 id="dashboardActivityTitle">Atividade recente</h3>
-              <a class="text-button" href="#candidaturas">Ver vagas</a>
+
+          <section class="dashboard-panel dashboard-panel-discover" aria-labelledby="recommendationsTitle">
+            <div class="dashboard-panel-head">
+              <h3 id="recommendationsTitle">Novas oportunidades</h3>
+              <button id="findRecommendations" class="secondary-button" type="button">Atualizar busca</button>
             </div>
-            <div id="dashboardActivity" class="dashboard-list"></div>
+            <p class="dashboard-panel-lead" id="recommendationStatus" role="status"></p>
+            <div id="recommendationCards" class="recommendation-grid"></div>
           </section>
+
+          <section class="dashboard-panel dashboard-panel-timeline" aria-labelledby="dashboardTimelineTitle">
+            <div class="dashboard-panel-head">
+              <h3 id="dashboardTimelineTitle">Linha do tempo</h3>
+              <a class="text-button" href="#candidaturas">Todas as vagas</a>
+            </div>
+            <div id="dashboardTimeline" class="dashboard-feed"></div>
+          </section>
+
+          <details class="dashboard-panel dashboard-panel-health" id="postingHealthPanel">
+            <summary class="dashboard-panel-summary">
+              <span>
+                <strong id="manualChecksTitle">Saúde dos anúncios</strong>
+                <small>Confira se os links ainda aceitam candidaturas</small>
+              </span>
+            </summary>
+            <div class="dashboard-panel-head">
+              <p class="dashboard-panel-lead dashboard-panel-lead-tight">Útil após um tempo sem resposta ou antes de preparar a candidatura.</p>
+              <button class="secondary-button" id="checkAllPostings" type="button">Verificar links</button>
+            </div>
+            <p id="batchCheckStatus" class="report-note" role="status"></p>
+            <section id="closedPostingSection" aria-labelledby="closedPostingTitle" hidden>
+              <h4 id="closedPostingTitle">Inscrições encerradas</h4>
+              <ul id="closedPostingList" class="closed-posting-list"></ul>
+            </section>
+          </details>
         </div>
       </section>
 
       <section class="app-page discovery-page" id="searchPage" data-page="search" aria-labelledby="searchTitle" hidden>
-        <div class="page-heading">
-          <div>
+        <header class="page-hero">
+          <div class="page-hero-copy">
+            <p class="eyebrow">Descoberta</p>
             <h2 id="searchTitle" tabindex="-1">Buscar vagas</h2>
-            <p>Encontre até 10 vagas compatíveis com o currículo da sua conta, abertas a pessoas no Brasil.</p>
+            <p class="page-brief">Até 10 anúncios compatíveis com o currículo da conta, com foco em remoto e Brasil.</p>
           </div>
-        </div>
+        </header>
         <div class="discovery-layout">
           <form class="side-card discovery-form" data-job-form>
             <div class="form-grid">
@@ -134,8 +161,8 @@
             <button class="secondary-button" data-job-resume type="button" hidden>Abrir Currículos</button>
           </form>
           <aside class="side-card discovery-help" aria-labelledby="searchSourcesTitle">
-            <h3 id="searchSourcesTitle">Onde buscamos</h3>
-            <p>Vagas públicas na InHire, Quickin, Greenhouse, Ashby, Lever, SmartRecruiters e Workable.</p>
+            <h3 id="searchSourcesTitle">Fontes e atalhos</h3>
+            <p>InHire, Quickin, Greenhouse, Ashby, Lever, SmartRecruiters e Workable. Portais extras abaixo.</p>
             <p data-job-extra-source hidden>O catálogo Jobicy pode incluir anúncios cujo site de candidatura ainda precisa ser confirmado.</p>
             <details data-job-sources hidden>
               <summary>Ver disponibilidade das fontes</summary>
@@ -169,12 +196,13 @@
       </section>
 
       <section class="app-page discovery-page" id="importPage" data-page="import" aria-labelledby="importTitle" hidden>
-        <div class="page-heading">
-          <div>
+        <header class="page-hero">
+          <div class="page-hero-copy">
+            <p class="eyebrow">Cadastro em lote</p>
             <h2 id="importTitle" tabindex="-1">Importar vagas</h2>
-            <p>Já encontrou as oportunidades? Cole os links para preencher vários cadastros de uma vez.</p>
+            <p class="page-brief">Cole links públicos — revisamos o anúncio e salvamos em <strong>Para preparar</strong>.</p>
           </div>
-        </div>
+        </header>
         <div class="discovery-layout">
           <form class="side-card discovery-form" data-job-form>
             <label>Links dos anúncios
@@ -199,14 +227,20 @@
         <div data-job-output></div>
       </section>
 
-      <section class="app-page" data-page="pipeline applied followups" aria-labelledby="pipelineTitle" hidden>
-        <div class="page-heading">
-          <h2 id="pipelineTitle" tabindex="-1">Candidaturas</h2>
-          <button class="primary-button" id="newDesktopBtn" type="button"><span aria-hidden="true">＋</span> Nova vaga</button>
-        </div>
+      <section class="app-page pipeline-page" data-page="pipeline applied followups" aria-labelledby="pipelineTitle" hidden>
+        <header class="page-hero">
+          <div class="page-hero-copy">
+            <p class="eyebrow">Pipeline</p>
+            <h2 id="pipelineTitle" tabindex="-1">Vagas</h2>
+            <p id="pipelineBrief" class="page-brief"></p>
+          </div>
+          <div class="page-hero-actions">
+            <button class="primary-button" id="newDesktopBtn" type="button"><span aria-hidden="true">＋</span> Nova vaga</button>
+          </div>
+        </header>
         <nav class="workflow-nav" aria-label="Acompanhamento de candidaturas">
-          <a href="#candidaturas" data-workflow-view="pipeline">Vagas por etapa</a>
-          <a href="#registrar-envios" data-workflow-view="applied">Registrar envios</a>
+          <a href="#candidaturas" data-workflow-view="pipeline">Por etapa</a>
+          <a href="#registrar-envios" data-workflow-view="applied">Marcar envios</a>
           <a href="#follow-ups" data-workflow-view="followups">Follow-ups</a>
         </nav>
         <div data-page="pipeline" hidden>
@@ -245,30 +279,36 @@
         </div>
 
         <section id="appliedPage" class="discovery-page" data-page="applied" aria-label="Registrar envios" hidden>
-          <p class="page-intro">Já se candidatou? Selecione as vagas salvas e informe a data do envio. O app marca cada vaga como aplicada e agenda o follow-up.</p>
+          <p class="page-intro">Selecione vagas em <strong>Para preparar</strong>, informe a data do envio e o app agenda o follow-up.</p>
           <div data-job-output></div>
         </section>
-        <section class="side-card followups-section" id="followupsSection" data-page="followups" aria-labelledby="followupTitle" hidden>
-          <div class="side-heading"><h2 id="followupTitle">Agenda de follow-ups</h2></div>
+        <section class="dashboard-panel followups-section" id="followupsSection" data-page="followups" aria-labelledby="followupTitle" hidden>
+          <div class="dashboard-panel-head"><h3 id="followupTitle">Agenda completa</h3></div>
           <div id="followupList" class="followup-list"></div>
         </section>
       </section>
 
       <section class="app-page companies-page" data-page="companies" aria-labelledby="companiesTitle" hidden>
-        <div class="page-heading"><h2 id="companiesTitle" tabindex="-1">Empresas</h2></div>
-        <div id="companyMetrics" class="company-metrics" aria-label="Resumo das candidaturas"></div>
+        <header class="page-hero">
+          <div class="page-hero-copy">
+            <p class="eyebrow">Histórico</p>
+            <h2 id="companiesTitle" tabindex="-1">Empresas</h2>
+            <p id="companiesBrief" class="page-brief"></p>
+          </div>
+        </header>
+        <div id="companyMetrics" class="company-metrics" aria-label="Resumo das candidaturas" hidden></div>
         <form id="companyFilters" class="company-tools" role="search" aria-label="Filtrar candidaturas por empresa">
-          <label>Buscar empresa<input id="companySearch" type="search" placeholder="Nome da empresa"></label>
-          <label>Situação atual<select id="companyStatus"></select></label>
-          <label>Histórico e prazo<select id="companyFilter"></select></label>
+          <label>Buscar empresa<input id="companySearch" name="search" type="search" placeholder="Nome da empresa"></label>
+          <label>Situação atual<select id="companyStatus" name="status"></select></label>
+          <label>Histórico e prazo<select id="companyFilter" name="history"></select></label>
           <details class="company-extra"><summary>Mais filtros</summary><div>
-            <label>Resposta registrada<select id="companyResponse"></select></label>
-            <label>Origem<select id="companySource"></select></label>
-            <label>Prioridade<select id="companyPriority"></select></label>
-            <label>Etapa da rejeição<select id="companyRejectionStage"></select></label>
-            <label>Motivo da rejeição<select id="companyRejectionReason"></select></label>
-            <label>Envio a partir de<input id="companyFrom" type="date"></label>
-            <label>Envio até<input id="companyTo" type="date"></label>
+            <label>Resposta registrada<select id="companyResponse" name="response"></select></label>
+            <label>Origem<select id="companySource" name="source"></select></label>
+            <label>Prioridade<select id="companyPriority" name="priority"></select></label>
+            <label>Etapa da rejeição<select id="companyRejectionStage" name="stage"></select></label>
+            <label>Motivo da rejeição<select id="companyRejectionReason" name="reason"></select></label>
+            <label>Envio a partir de<input id="companyFrom" name="from" type="date"></label>
+            <label>Envio até<input id="companyTo" name="to" type="date"></label>
           </div></details>
           <button class="text-button" id="companyClear" type="button" hidden>Limpar filtros</button>
         </form>
@@ -276,14 +316,20 @@
         <div id="companyCards" class="company-grid"></div>
       </section>
 
-      <section class="search-report" id="searchReport" data-page="insights" aria-labelledby="reportTitle" hidden>
-        <div class="section-heading report-heading">
-          <h2 id="reportTitle" tabindex="-1">Resultados</h2>
-          <button class="secondary-button" id="reportPeriodBtn" type="button" aria-expanded="false" aria-controls="reportPeriod">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
-            <span class="sr-only">Filtrar por período. </span><span id="reportPeriodLabel">Todo o período</span>
-          </button>
-        </div>
+      <section class="search-report app-page" id="searchReport" data-page="insights" aria-labelledby="reportTitle" hidden>
+        <header class="page-hero report-heading">
+          <div class="page-hero-copy">
+            <p class="eyebrow">Balanço</p>
+            <h2 id="reportTitle" tabindex="-1">Resultados</h2>
+            <p id="reportBrief" class="page-brief"></p>
+          </div>
+          <div class="page-hero-actions">
+            <button class="secondary-button" id="reportPeriodBtn" type="button" aria-expanded="false" aria-controls="reportPeriod">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="18" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+              <span class="sr-only">Filtrar por período. </span><span id="reportPeriodLabel">Todo o período</span>
+            </button>
+          </div>
+        </header>
         <div class="report-period" id="reportPeriod" hidden>
           <div class="report-dates">
             <label>De<input id="reportFrom" type="date" aria-describedby="reportMessage"></label>
@@ -294,19 +340,19 @@
         </div>
         <p class="report-note" id="reportMessage" role="status"></p>
         <div id="reportData" hidden>
-          <div class="metrics report-metrics" id="reportMetrics"></div>
+          <div class="report-insights-kpis" id="reportMetrics" aria-label="Indicadores do período"></div>
           <div class="report-grid" id="reportApplicationDetails">
-            <section class="side-card" aria-labelledby="funnelTitle">
+            <section class="dashboard-panel" aria-labelledby="funnelTitle">
               <h3 id="funnelTitle">Progresso das candidaturas</h3>
-              <p class="report-note">Uma vaga pode aparecer em mais de uma etapa.</p>
+              <p class="dashboard-panel-lead">Uma vaga pode contar em mais de um marco do funil.</p>
               <ol class="report-funnel" id="reportFunnel"></ol>
               <details class="report-disclosure report-stages">
                 <summary>Ver etapas alcançadas</summary>
                 <dl class="report-counts" id="reportStages"></dl>
               </details>
             </section>
-            <section class="side-card report-details" aria-labelledby="reportDetailsTitle">
-              <h3 id="reportDetailsTitle">Detalhes</h3>
+            <section class="dashboard-panel report-details" aria-labelledby="reportDetailsTitle">
+              <h3 id="reportDetailsTitle">Detalhamento</h3>
               <details class="report-disclosure">
                 <summary>Retornos e pendências</summary>
                 <h4>Retornos e desfechos registrados</h4>
@@ -752,6 +798,7 @@
         <div class="button-stack">
           <button class="secondary-button full" id="backupBtn" type="button">Exportar backup JSON</button>
           <button class="secondary-button full" id="csvBtn" type="button">Exportar planilha CSV</button>
+          <label class="discovery-check"><input type="checkbox" id="replaceLocalBackup"> Substituir vagas deste aparelho ao importar</label>
           <button class="secondary-button full" id="importBtn" type="button">Importar backup antigo</button>
           <input id="importFile" type="file" accept="application/json,.json" hidden>
         </div>
@@ -763,6 +810,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=52"></script>
+  <script type="module" src="app.js?v=54"></script>
 </body>
 </html>

@@ -1,3 +1,5 @@
+import {summarizeCompanies} from './job-companies.js?v=43';
+import {normalizeJobRecord, parseJobBackup, restoreJobBackup, uid} from './job-records.js?v=43';
 import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=52';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
@@ -69,14 +71,7 @@ const userStorage = createUserStorage({
   storage: localStorage,
   initialRecords: INITIAL_RECORDS,
   legacyOwnerEmail: legacyProfileOwnerEmail,
-  normalizeRecord(record) {
-    if (!record || typeof record !== 'object') return null;
-    return {
-      ...record,
-      id: isUuid(record.id) ? record.id : uid(),
-      updatedAt: record.updatedAt || new Date().toISOString()
-    };
-  }
+  normalizeRecord: normalizeJobRecord
 });
 // Do not render any persisted namespace before Supabase resolves the account.
 // This prevents a stale anonymous/legacy cache from flashing on screen.
@@ -137,15 +132,6 @@ function saveLocalRecords() {
 
 function saveOutbox() {
   userStorage.saveOutbox(outbox);
-}
-
-function uid() {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function formatDate(value, compact = false) {
@@ -282,8 +268,9 @@ function renderMetrics(followups) {
   const interviews = records.filter(record => PROCESS_STAGES.includes(record.status));
   const overdue = followups.filter(record => record.followupDate < today).length;
   const dueToday = followups.filter(record => record.followupDate === today).length;
-  $('#metricApplied').textContent = tracked.length;
-  $('#metricApplications').textContent = `${applied.length} ${applied.length === 1 ? 'candidatura enviada' : 'candidaturas enviadas'}`;
+  const prepare = records.filter(record => record.status === 'Para aplicar').length;
+  const savedOnly = records.filter(record => record.status === 'Vaga salva' || record.status === 'Avaliando').length;
+  $('#metricApplications').textContent = applied.length;
   $('#metricResponse').textContent = applied.length ? `${percent(replies.length, applied.length)}%` : '—';
   $('#metricInterview').textContent = interviews.length;
   $('#metricFollowups').textContent = followups.length;
@@ -291,7 +278,14 @@ function renderMetrics(followups) {
     overdue ? `${overdue} ${overdue === 1 ? 'atrasado' : 'atrasados'}` : '',
     dueToday ? `${dueToday} para hoje` : ''
   ].filter(Boolean).join(' · ');
-  $('#metricFollowupDetail').textContent = followupDetail || 'pendentes';
+  $('#metricFollowupDetail').textContent = followupDetail || (followups.length ? 'agendados' : 'nada agendado');
+  const briefBits = [
+    `Você acompanha ${tracked.length} ${tracked.length === 1 ? 'vaga' : 'vagas'} no total`
+  ];
+  if (prepare) briefBits.push(`${prepare} ${prepare === 1 ? 'pronta para aplicar' : 'prontas para aplicar'}`);
+  if (savedOnly) briefBits.push(`${savedOnly} ainda em avaliação`);
+  $('#dashboardBrief').textContent = `${briefBits.join(' · ')}.`;
+  $('#pipelineBrief').textContent = `Funil por etapa · ${tracked.length} ${tracked.length === 1 ? 'vaga rastreada' : 'vagas rastreadas'}${prepare ? ` · ${prepare} para enviar` : ''}.`;
   $('#dashboardDate').dateTime = today;
   $('#dashboardDate').textContent = new Intl.DateTimeFormat('pt-BR', {day: 'numeric', month: 'long'}).format(new Date(`${today}T12:00:00`));
 }
@@ -390,16 +384,16 @@ function followupRows(list) {
 function renderRecommendations() {
   const button = $('#findRecommendations');
   button.disabled = Boolean(recommendationRequest);
-  button.textContent = recommendationRequest ? 'Buscando…' : 'Buscar vagas';
+  button.textContent = recommendationRequest ? 'Buscando…' : 'Atualizar busca';
   const saved = recommendedJobs?.length ? createPostingMatcher(records) : null;
   const now = Date.now();
   const jobs = (recommendedJobs || []).filter(job => !saved(job) && recommendationPeriod(job, now) !== Infinity)
     .sort((a, b) => recommendationPeriod(a, now) - recommendationPeriod(b, now)).slice(0, 3);
   const days = jobs.length === 3 ? recommendationPeriod(jobs[2], now) : recommendationOptions.maxAge;
-  let summary = 'Busque três vagas remotas para o seu perfil. Priorizamos os últimos 15 dias.';
+  let summary = 'Até três vagas remotas alinhadas ao seu perfil, publicadas nos últimos 15 dias.';
   if (recommendedJobs !== null) {
-    const count = jobs.length === 1 ? '1 vaga compatível' : `${jobs.length} vagas compatíveis`;
-    summary = `${count} fora do seu rastreador · últimos ${days} dias.`;
+    const count = jobs.length === 1 ? '1 oportunidade nova' : `${jobs.length} oportunidades novas`;
+    summary = jobs.length ? `${count} fora do rastreador · recorte de ${days} dias.` : 'Nenhuma vaga nova no recorte atual. Ajuste o perfil ou tente de novo mais tarde.';
   }
   $('#recommendationStatus').textContent = recommendationRequest ? 'Consultando as fontes de vagas…' : [summary, recommendationNotice].filter(Boolean).join(' ');
   $('#recommendationCards').innerHTML = jobs.map(job => {
@@ -441,16 +435,39 @@ async function findRecommendations() {
 
 function renderDashboard(followups) {
   renderRecommendations();
+  const today = localToday();
   const closed = records.filter(record => record.postingCheck?.state === 'closed' && record.postingCheck.link === record.jobLink);
   $('#closedPostingSection').hidden = !closed.length;
   $('#closedPostingList').innerHTML = closed.map(record => `
-    <button class="dashboard-activity-row" type="button" data-edit-id="${escapeHtml(record.id)}">
-      <span><strong>${escapeHtml(record.role || 'Vaga sem título')}</strong>
-      <span>${escapeHtml(record.company || 'Empresa não informada')} · Situação no rastreador: ${escapeHtml(record.status || 'Não informada')}</span></span>
-      <span>Abrir cadastro</span>
-    </button>`).join('');
-  $('#dashboardFollowups').innerHTML = followupRows(followups.slice(0, 4));
-  const today = localToday();
+    <li><strong>${escapeHtml(record.role || 'Vaga sem título')}</strong>
+      <span>${escapeHtml(record.company || 'Empresa não informada')} · Status atual: ${escapeHtml(record.status || 'Não informado')}</span>
+    </li>`).join('');
+  const overdue = followups.filter(record => record.followupDate < today);
+  const dueToday = followups.filter(record => record.followupDate === today);
+  const upcoming = followups.filter(record => record.followupDate > today);
+  const priorityQueue = [...overdue, ...dueToday, ...upcoming].slice(0, 5);
+  const prepareCount = records.filter(record => record.status === 'Para aplicar').length;
+  const priorityRows = priorityQueue.map(record => {
+    const timing = followupTiming(record, today);
+    const tag = record.followupDate < today
+      ? '<span class="feed-tag urgent">Atrasado</span>'
+      : (record.followupDate === today ? '<span class="feed-tag">Hoje</span>' : '');
+    return `<button class="dashboard-feed-item" type="button" data-edit-id="${escapeHtml(record.id)}" aria-label="Abrir ${escapeHtml(record.company)}, follow-up ${escapeHtml(timing.label)}">
+      <span><strong>${escapeHtml(record.company)}</strong><span>${escapeHtml(record.role)}</span>${tag}</span>
+      <time datetime="${record.followupDate}">${escapeHtml(timing.label)}</time>
+    </button>`;
+  });
+  if (prepareCount) {
+    const label = prepareCount === 1 ? '1 vaga pronta para aplicar' : `${prepareCount} vagas prontas para aplicar`;
+    priorityRows.push(`<a class="dashboard-feed-item is-action" href="#candidaturas"><span><strong>${escapeHtml(label)}</strong><span>Revise na etapa Para preparar</span></span><span aria-hidden="true">→</span></a>`);
+  }
+  if (closed.length) {
+    priorityRows.push(`<button class="dashboard-feed-item is-static" type="button" data-open-health="postingHealthPanel"><span><strong>${closed.length} anúncio${closed.length === 1 ? '' : 's'} com inscrição encerrada</strong><span>Confira na saúde dos anúncios</span></span><span aria-hidden="true">↗</span></button>`);
+  }
+  $('#dashboardPriorityList').innerHTML = priorityRows.length
+    ? priorityRows.join('')
+    : '<p class="empty-inline">Nada urgente — explore novas vagas ou revise o pipeline.</p>';
+
   const activity = records.flatMap(record => {
     const entries = processEvents(record).map(event => ({
       record, date: event.date, time: event.recordedAt || '',
@@ -468,12 +485,12 @@ function renderDashboard(followups) {
     return entries;
   }).filter(item => item.date <= today)
     .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time))
-    .slice(0, 4);
-  $('#dashboardActivity').innerHTML = activity.length ? activity.map(({record, date, label}) => `
-    <button class="dashboard-activity-row" type="button" data-edit-id="${escapeHtml(record.id)}">
+    .slice(0, 8);
+  $('#dashboardTimeline').innerHTML = activity.length ? activity.map(({record, date, label}) => `
+    <button class="dashboard-feed-item" type="button" data-edit-id="${escapeHtml(record.id)}">
       <span><strong>${escapeHtml(record.company || record.role)}</strong><span>${escapeHtml(label)}${record.company && record.role ? ' · ' + escapeHtml(record.role) : ''}</span></span>
       <time datetime="${date}">${formatDate(date, true)}</time>
-    </button>`).join('') : '<p class="empty-inline">As vagas salvas, os envios e os retornos aparecem aqui.</p>';
+    </button>`).join('') : '<p class="empty-inline">Envios, retornos e mudanças de etapa aparecem aqui.</p>';
 }
 
 function noReplyLabel(record) {
@@ -525,13 +542,24 @@ function renderSearchReport() {
   else if (empty) messages.push(filtered ? 'Nenhum convite ou candidatura neste período.' : 'Registre um convite de recrutador ou envie sua primeira candidatura para acompanhar os resultados.');
   if (!invalid && report.undated) messages.push(`${report.undated} ${report.undated === 1 ? 'candidatura sem data de envio' : 'candidaturas sem data de envio'} ${filtered ? 'fora deste período.' : 'no total.'}`);
   $('#reportMessage').textContent = messages.join(' ');
-  if ($('#reportData').hidden) return;
+  if (invalid || empty) {
+    $('#reportBrief').textContent = empty && !invalid
+      ? 'Métricas de envio, retorno e funil aparecem aqui depois do primeiro convite ou candidatura.'
+      : '';
+    return;
+  }
   const {applications, companies, replies} = report;
+  const briefParts = [
+    `${applications} ${applications === 1 ? 'candidatura' : 'candidaturas'} no recorte`,
+    companies ? `${companies} ${companies === 1 ? 'empresa' : 'empresas'}` : '',
+    report.recruiterInvites ? `${report.recruiterInvites} ${report.recruiterInvites === 1 ? 'convite' : 'convites'}` : ''
+  ].filter(Boolean);
+  $('#reportBrief').textContent = `${briefParts.join(' · ')}.`;
   $('#reportMetrics').innerHTML = [
-    ['Candidaturas com retorno', applications ? `${percent(replies, applications)}%` : '—', applications ? `${replies} de ${applications} ${applications === 1 ? 'candidatura enviada' : 'candidaturas enviadas'}` : 'Sem candidaturas enviadas'],
+    ['Taxa de retorno', applications ? `${percent(replies, applications)}%` : '—', applications ? `${replies} de ${applications} envios` : 'Sem envios no período'],
     ['Candidaturas enviadas', applications, `${companies} ${companies === 1 ? 'empresa' : 'empresas'}`],
-    ['Convites de recrutadores', report.recruiterInvites, 'O recrutador iniciou o contato']
-  ].map(([label, value, detail], index) => `<article class="metric${index === 0 ? ' metric-primary' : ''}"><span>${label}</span><strong>${value}</strong><small>${detail}</small></article>`).join('');
+    ['Convites de recrutadores', report.recruiterInvites, 'contato iniciado pelo recrutador']
+  ].map(([label, value, detail], index) => `<article class="dash-kpi${index === 0 ? ' dash-kpi-primary' : ''}"><span class="dash-kpi-label">${label}</span><strong class="dash-kpi-value">${value}</strong><p class="dash-kpi-detail">${detail}</p></article>`).join('');
   $('#reportApplicationDetails').hidden = !applications;
   if (!applications) return;
   $('#reportFunnel').innerHTML = funnelEntries(report).map(([label, count]) => {
@@ -642,45 +670,23 @@ function renderCompanies() {
     cards.replaceChildren();
     return;
   }
-  const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
-  const query = normalize($('#companySearch').value.trim());
-  const filter = $('#companyFilter').value;
-  const status = $('#companyStatus').value;
-  const response = $('#companyResponse').value;
-  const source = $('#companySource').value;
-  const priority = $('#companyPriority').value;
-  const stage = $('#companyRejectionStage').value;
-  const reason = $('#companyRejectionReason').value;
-  const from = $('#companyFrom').value;
-  const to = $('#companyTo').value;
-  const applied = applicationRecords(records);
-  const today = localToday();
-  $('#companyClear').hidden = ![query, filter, status, response, source, priority, stage, reason, from, to].some(Boolean);
-  const groups = new Map();
-  let count = 0;
-  let replies = 0;
-  for (const record of applied) {
-    const name = String(record.company || '').trim().replace(/\s+/g, ' ') || 'Empresa não informada';
-    if (!normalize(name).includes(query) || (status && status !== (record.status || 'Aplicada'))) continue;
-    if ((response && record.response !== response) || (source && record.source !== source) || (priority && record.priority !== priority)) continue;
-    const sent = validDate(record.dateApplied);
-    if ((from && (!sent || sent < from)) || (to && (!sent || sent > to))) continue;
-    const facts = resultFacts(record, today);
-    const received = facts.replied || facts.confirmations;
-    if (filter && !(filter === 'received' ? received : filter === 'none' ? !received
-      : filter === 'reopened' ? processEvents(record).some(e => e.type === 'reopened') : facts[filter])) continue;
-    if ((stage || reason) && !processEvents(record).some(e => e.type === 'rejected' && (!stage || e.stage === stage) && (!reason || e.reason === reason))) continue;
-    const key = name.toLocaleLowerCase('pt-BR');
-    if (!groups.has(key)) groups.set(key, {name, jobs: []});
-    groups.get(key).jobs.push({record, facts});
-    count++;
-    if (received) replies++;
+  const filters = Object.fromEntries(new FormData($('#companyFilters')));
+  const {companies, count, replies, totalApplications} = summarizeCompanies(records, filters, localToday());
+  $('#companyClear').hidden = !Object.values(filters).some(value => value.trim());
+  let summary = '';
+  if (filters.from && filters.to && filters.from > filters.to) summary = 'A data final deve ser igual ou posterior à inicial.';
+  else if (!totalApplications) summary = 'As empresas aparecerão aqui após o primeiro envio.';
+  else if (!companies.length) summary = 'Nenhuma candidatura corresponde aos filtros.';
+  if (!totalApplications) {
+    $('#companiesBrief').textContent = 'Uma visão por empresa depois do primeiro envio de candidatura.';
+  } else if (filters.from && filters.to && filters.from > filters.to) {
+    $('#companiesBrief').textContent = summary;
+  } else {
+    const rate = count ? `${percent(replies, count)}% com retorno` : 'sem retornos ainda';
+    $('#companiesBrief').textContent = `${companies.length} ${companies.length === 1 ? 'empresa' : 'empresas'} · ${count} ${count === 1 ? 'envio' : 'envios'} · ${rate}.`;
   }
-  $('#companyMetrics').innerHTML = [[groups.size, 'Empresas'], [count, 'Candidaturas'], [replies, 'Com retorno registrado']]
-    .map(([n, label]) => `<div><strong>${n}</strong><span>${label}</span></div>`).join('');
-  $('#companySummary').textContent = from && to && from > to ? 'A data final deve ser igual ou posterior à inicial.' : groups.size ? '' : applied.length ? 'Nenhuma candidatura corresponde aos filtros.' : 'As empresas aparecerão aqui após o primeiro envio.';
-  cards.innerHTML = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(group => {
-    group.jobs.sort((a, b) => String(b.record.dateApplied || '').localeCompare(String(a.record.dateApplied || '')));
+  $('#companySummary').textContent = summary;
+  cards.innerHTML = companies.map(group => {
     return `<article class="company-card"><header>${companyAvatar(group.name)}<div><h3>${escapeHtml(group.name)}</h3>
       <small>${group.jobs.length} ${group.jobs.length === 1 ? 'candidatura' : 'candidaturas'}</small></div></header>
       <ul class="company-jobs">${group.jobs.map(({record, facts}) => companyJobRow(record, facts)).join('')}</ul></article>`;
@@ -1790,32 +1796,33 @@ function exportCsv() {
 }
 
 async function importBackup(file) {
+  const scopeVersion = dataScopeVersion;
+  const replaceLocal = $('#replaceLocalBackup').checked;
+  $('#replaceLocalBackup').checked = false;
+  let incoming;
   try {
-    const parsed = JSON.parse(await file.text());
-    const incoming = Array.isArray(parsed) ? parsed : parsed.records;
-    if (!Array.isArray(incoming)) throw new Error('Formato inválido');
-    const replace = confirm('OK: substituir os dados atuais.\nCancelar: adicionar o backup aos dados atuais.');
-    const normalized = incoming.map(item => ({...item, id: isUuid(item.id) ? item.id : uid(), updatedAt: item.updatedAt || new Date().toISOString()}));
-    const byId = new Map((replace ? [] : records).map(item => [item.id, item]));
-    for (const item of normalized) byId.set(item.id, mergeProcessHistory(item, byId.get(item.id)));
-    records = [...byId.values()];
-    saveLocalRecords();
-    const importedIds = new Set(normalized.map(record => record.id));
-    const mutations = new Map(outbox.map(mutation => [mutation.id, mutation]));
-    for (const id of importedIds) mutations.set(id, {op: 'upsert', id, record: byId.get(id), restore: true});
-    outbox = [...mutations.values()];
-    saveOutbox();
-    for (const id of importedIds) userStorage.forgetDeletion(id);
-    render();
-    await flushOutbox();
-    showToast(`${importedIds.size} vagas importadas`);
+    incoming = parseJobBackup(await file.text());
   } catch {
     alert('Este arquivo não é um backup válido do rastreador.');
-  } finally { $('#importFile').value = ''; }
-}
+    return;
+  } finally {
+    $('#importFile').value = '';
+  }
 
-function isUuid(value) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || '');
+  if (scopeVersion !== dataScopeVersion) return;
+  const message = replaceLocal
+    ? `Substituir as ${records.length} vagas deste aparelho pelos registros do backup? As vagas já sincronizadas continuam na nuvem.`
+    : 'Adicionar o backup ao rastreador? Registros com o mesmo ID serão atualizados.';
+  if (!confirm(message)) return;
+  const restored = restoreJobBackup(records, outbox, incoming, {replaceLocal});
+  records = restored.records;
+  outbox = restored.outbox;
+  saveLocalRecords();
+  saveOutbox();
+  for (const id of restored.importedIds) userStorage.forgetDeletion(id);
+  render();
+  await flushOutbox();
+  if (scopeVersion === dataScopeVersion) showToast(`${restored.importedIds.size} vagas importadas`);
 }
 
 function setSyncState(state, label) {
@@ -2651,6 +2658,13 @@ function setupEvents() {
   $('#searchFilter').addEventListener('input', renderJobs);
   for (const id of ['statusFilter', 'sourceFilter', 'responseFilter', 'priorityFilter']) $(`#${id}`).addEventListener('change', render);
   $('#mainContent').addEventListener('click', event => {
+    const health = event.target.closest('[data-open-health]');
+    if (health) {
+      const panel = document.getElementById(health.dataset.openHealth);
+      if (panel) panel.open = true;
+      panel?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      return;
+    }
     const button = event.target.closest('[data-edit-id]');
     if (!button) return;
     const record = records.find(item => item.id === button.dataset.editId);
@@ -2694,6 +2708,7 @@ function setupEvents() {
   $('#backupBtn').addEventListener('click', exportBackup);
   $('#csvBtn').addEventListener('click', exportCsv);
   $('#importBtn').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('cancel', () => { $('#replaceLocalBackup').checked = false; });
   $('#importFile').addEventListener('change', event => event.target.files[0] && importBackup(event.target.files[0]));
   window.addEventListener('hashchange', () => showViewFromLocation({focus: true}));
   document.addEventListener('keydown', event => {
