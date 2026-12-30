@@ -1,0 +1,396 @@
+{
+  "version": 2,
+  "exportedAt": "2026-12-30T14:24:50.301Z",
+  "records": [
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "fb34a197-0e0d-4275-aa1c-92f6c291cf35",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Devoteam",
+      "role": "Test Lead Automation (H/F)",
+      "jobLink": "https://jobs.smartrecruiters.com/Devoteam/744000169386029-test-lead-automation-h-f-",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "SmartRecruiters",
+      "postingPlatform": "SmartRecruiters",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-30",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Casablanca, Morocco",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://jobs.smartrecruiters.com/Devoteam/744000169386029-test-lead-automation-h-f-"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://jobs.smartrecruiters.com/Devoteam/744000169386029-test-lead-automation-h-f-"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "60a058ae-ba99-43a0-98a8-d89cdb5beca0",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Sopra Steria",
+      "role": "Test Coordinator / Test Manager",
+      "jobLink": "https://jobs.smartrecruiters.com/SopraSteria1/744000169376889-test-coordinator-test-manager",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "SmartRecruiters",
+      "postingPlatform": "SmartRecruiters",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-30",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Machelen, Vlaanderen, Belgium",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://jobs.smartrecruiters.com/SopraSteria1/744000169376889-test-coordinator-test-manager"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://jobs.smartrecruiters.com/SopraSteria1/744000169376889-test-coordinator-test-manager"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "e9d29552-f51e-4998-89f5-f84fc8414864",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Devoteam",
+      "role": "Software Development| Manual Tester | French",
+      "jobLink": "https://jobs.smartrecruiters.com/Devoteam/744000169148634-software-development-manual-tester-french",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "SmartRecruiters",
+      "postingPlatform": "SmartRecruiters",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-28",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Porto, Porto, Portugal",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://jobs.smartrecruiters.com/Devoteam/744000169148634-software-development-manual-tester-french"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://jobs.smartrecruiters.com/Devoteam/744000169148634-software-development-manual-tester-french"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "fb38195e-8722-4fc7-b66e-79dc9b9260cf",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "CI&T",
+      "role": "[Job - 33172] Senior SDET (Full Stack & Salesforce), Brazil",
+      "jobLink": "https://jobs.lever.co/ciandt/41b4882e-e56f-47f9-af99-c5118e728952",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "Lever",
+      "postingPlatform": "Lever",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-28",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Brazil",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://jobs.lever.co/ciandt/41b4882e-e56f-47f9-af99-c5118e728952"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://jobs.lever.co/ciandt/41b4882e-e56f-47f9-af99-c5118e728952"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "a23d8d8a-a578-4325-8247-c5dde7aacbe9",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Encora",
+      "role": "QA Automation Funcional",
+      "jobLink": "https://job-boards.greenhouse.io/encora10/jobs/5329372007",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "Greenhouse",
+      "postingPlatform": "Greenhouse",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-28",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Peru",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://job-boards.greenhouse.io/encora10/jobs/5329372007"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://job-boards.greenhouse.io/encora10/jobs/5329372007"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "ae795461-d1f5-4811-88c7-a3e21e5fe5dd",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Encora",
+      "role": "QA Funcional Semi Senior",
+      "jobLink": "https://job-boards.greenhouse.io/encora10/jobs/5330395007",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "Greenhouse",
+      "postingPlatform": "Greenhouse",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-28",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Peru",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://job-boards.greenhouse.io/encora10/jobs/5330395007"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://job-boards.greenhouse.io/encora10/jobs/5330395007"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "17584160-613b-4be8-b7d1-9ea3701a5067",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Bosch Group",
+      "role": "Automotive Software Test Engineer",
+      "jobLink": "https://jobs.smartrecruiters.com/BoschGroup/744000168793089-automotive-software-test-engineer",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "SmartRecruiters",
+      "postingPlatform": "SmartRecruiters",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-23",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Guadalajara, Jal., Mexico",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://jobs.smartrecruiters.com/BoschGroup/744000168793089-automotive-software-test-engineer"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://jobs.smartrecruiters.com/BoschGroup/744000168793089-automotive-software-test-engineer"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "b7f248eb-496d-444f-9fc5-df77bb4f7f33",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Encora",
+      "role": "Senior QA Automation (C#)",
+      "jobLink": "https://job-boards.greenhouse.io/encora10/jobs/5336366007",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "Greenhouse",
+      "postingPlatform": "Greenhouse",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-23",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Colombia",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://job-boards.greenhouse.io/encora10/jobs/5336366007"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://job-boards.greenhouse.io/encora10/jobs/5336366007"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "39c6631c-6aa0-4952-8d16-8887d1822832",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Sopra Steria",
+      "role": "QA Engineer (API Testing)",
+      "jobLink": "https://jobs.smartrecruiters.com/SopraSteria1/744000168711959-qa-engineer-api-testing-",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "SmartRecruiters",
+      "postingPlatform": "SmartRecruiters",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-23",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Alicante, Spain",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://jobs.smartrecruiters.com/SopraSteria1/744000168711959-qa-engineer-api-testing-"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://jobs.smartrecruiters.com/SopraSteria1/744000168711959-qa-engineer-api-testing-"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    },
+    {
+      "status": "Para aplicar",
+      "response": "Não se aplica",
+      "dateApplied": "",
+      "lastInteraction": "",
+      "followupDate": "",
+      "nextAction": "Preparar e enviar candidatura",
+      "id": "27cc3253-740e-42e0-b73f-27e4812f1bbe",
+      "updatedAt": "2026-12-30T14:24:50.301Z",
+      "company": "Endava",
+      "role": "Senior Test Architect",
+      "jobLink": "https://jobs.smartrecruiters.com/Endava/744000168191039-senior-test-architect",
+      "dateFound": "2026-12-30",
+      "source": "Site da empresa",
+      "sourceDetail": "SmartRecruiters",
+      "postingPlatform": "SmartRecruiters",
+      "postingCheckedAt": "2026-12-30T14:24:50.301Z",
+      "postingVerification": "published",
+      "postingDate": "2026-12-21",
+      "jobDescription": "",
+      "contactEmail": "",
+      "arrangement": "Stockholm, Stockholm County, Sweden",
+      "contract": "Não informado",
+      "priority": "Média",
+      "fit": "",
+      "postingCheck": {
+        "state": "open",
+        "at": "2026-12-30T14:24:50.301Z",
+        "link": "https://jobs.smartrecruiters.com/Endava/744000168191039-senior-test-architect"
+      },
+      "postingHistory": [
+        {
+          "state": "open",
+          "at": "2026-12-30T14:24:50.301Z",
+          "link": "https://jobs.smartrecruiters.com/Endava/744000168191039-senior-test-architect"
+        }
+      ],
+      "notes": "Amostra de teste · Saúde dos anúncios"
+    }
+  ]
+}

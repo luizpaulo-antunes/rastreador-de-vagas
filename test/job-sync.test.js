@@ -68,7 +68,7 @@ test('leitura busca todas as páginas inclusive quando o servidor limita o taman
 
 test('verificação manual registra a etapa anterior e preserva as notas mais recentes na nuvem', async () => {
   const jobLink = 'https://example.com/jobs/1';
-  const latest = {...job('a'), jobLink, status: 'Entrevista RH', notes: 'Retorno do RH'};
+  const latest = {...job('a'), jobLink, status: 'Avaliando', notes: 'Revisar requisitos'};
   const table = {
     select() {return this;}, eq() {return this;}, maybeSingle() {return {data: row(latest)};},
     update() {return {eq() {return this;}, select() {return {data: [{id:'a'}]};}};}
@@ -76,7 +76,11 @@ test('verificação manual registra a etapa anterior e preserva as notas mais re
   const record = {...latest, notes: '', status: 'Vaga encerrada', postingCheck: {state:'closed', at:'2026-12-22T12:00:00Z', link:jobLink}};
   const {payload} = await saveCloudJob({from:()=>table}, {op:'upsert', record, postingCheckOnly:true}, owner, active);
   assert.equal(payload.status, 'Vaga encerrada');
-  assert.equal(payload.postingHistory.at(-1).from, 'Entrevista RH');
-  assert.equal(payload.notes, 'Retorno do RH');
+  assert.equal(payload.postingHistory.at(-1).from, 'Avaliando');
+  assert.equal(payload.notes, 'Revisar requisitos');
   assert.equal(payload.postingCheck.state, 'closed');
+  latest.status = 'Entrevista RH';
+  table.update = () => assert.fail('A candidatura enviada em outro aparelho deve ser preservada');
+  const skipped = await saveCloudJob({from:()=>table}, {op:'upsert', record, postingCheckOnly:true}, owner, active);
+  assert.equal(skipped.payload, latest);
 });

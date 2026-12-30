@@ -1,10 +1,10 @@
 import {summarizeCompanies} from './job-companies.js?v=43';
 import {normalizeJobRecord, parseJobBackup, restoreJobBackup, uid} from './job-records.js?v=43';
-import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=58';
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=59';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {checkPosting, applyPostingCheck, postingLabels, reconcilePostingClosure} from './posting-check.js?v=58';
+import {canCheckPosting, checkPostingDetail, applyPostingCheck, isClosedUnappliedPosting, postingLabels, postingReasons, reconcilePostingClosure} from './posting-check.js?v=59';
 import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=49';
 import {createJobDiscovery} from './job-discovery-ui.js?v=53';
 import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=49';
@@ -322,8 +322,7 @@ function renderJobs() {
       const timing = followupTiming(terminal ? null : record, localToday());
       const waitingLabel = isApplication(record) && resultFacts(record, localToday()).overdue ? noReplyLabel(record) : '';
       const next = terminal ? 'Processo encerrado' : record.nextAction || (record.followupDate ? `Fazer follow-up em ${formatDate(record.followupDate)}` : 'Defina a próxima ação');
-      const closedListing = record.status !== 'Vaga encerrada' && record.postingCheck?.link === record.jobLink
-        && record.postingCheck?.state === 'closed';
+      const closedListing = record.status !== 'Vaga encerrada' && isClosedUnappliedPosting(record);
       const priority = record.priority || 'Não informada';
       const aria = [
         `Abrir vaga ${record.company || 'sem empresa'}, ${record.role || 'sem cargo'}`,
@@ -476,7 +475,7 @@ async function findRecommendations() {
 function renderDashboard(followups) {
   renderRecommendations();
   const today = localToday();
-  const closed = records.filter(record => record.postingCheck?.state === 'closed' && record.postingCheck.link === record.jobLink);
+  const closed = records.filter(isClosedUnappliedPosting);
   $('#closedPostingSection').hidden = !closed.length;
   $('#closedPostingList').innerHTML = closed.map(record => `
     <li><strong>${escapeHtml(record.role || 'Vaga sem título')}</strong>
@@ -868,14 +867,17 @@ function openJobForm(record = null, {focusHistory = false} = {}) {
 }
 
 function renderPostingCheck(record) {
-  $('#manualPostingPanel').hidden = !record?.id;
+  const eligible = canCheckPosting(record) && canCheckPosting({...record, status: $('#status').value});
+  $('#manualPostingPanel').hidden = !record?.id || (!eligible && !record.postingHistory?.length);
+  $('#checkOnePosting').hidden = !eligible;
+  $('#manualPostingStatus').hidden = !eligible;
   if (!record?.id) return;
   const link = $('#jobLink').value.trim();
   const changed = link !== (record.jobLink || '').trim();
-  $('#checkOnePosting').disabled = Boolean(postingRun) || !link || changed;
+  $('#checkOnePosting').disabled = !eligible || Boolean(postingRun) || !link || changed;
   const check = record.postingCheck;
   $('#manualPostingStatus').textContent = !link ? 'Sem link.' : changed ? 'Salve o novo link para verificá-lo.'
-    : check?.link === record.jobLink ? postingLabels[check.state] + ' · ' + formatDate(check.at.slice(0, 10))
+    : check?.link === record.jobLink ? [postingLabels[check.state], postingReasons[check.reason], formatDate(check.at.slice(0, 10))].filter(Boolean).join(' · ')
     : 'Anúncio ainda não verificado manualmente.';
   const history = record.postingHistory || [];
   $('#manualPostingHistory').hidden = !history.length;
@@ -888,11 +890,17 @@ function renderPostingCheck(record) {
 
 async function verifySavedPostings(single) {
   if (postingRun) return;
-  const targets = single ? records.filter(r => r.id === $('#id').value) : records;
+  const selected = single ? records.find(r => r.id === $('#id').value) : null;
+  if (single && (!canCheckPosting(selected) || $('#checkOnePosting').disabled)) return;
+  const targets = single ? [selected] : records.filter(canCheckPosting);
   const links = targets.filter(r => r.jobLink?.trim()).map(({id, jobLink}) => ({id, jobLink}));
   const status = single ? $('#manualPostingStatus') : $('#batchCheckStatus');
-  if (!links.length || !navigator.onLine) {
-    status.textContent = !links.length ? 'Nenhuma vaga com link para verificar.' : 'Conecte-se à internet para verificar os anúncios.';
+  if (!links.length) {
+    status.textContent = targets.length ? `${targets.length} sem link para verificar.` : 'Nenhuma vaga pendente para verificar.';
+    return;
+  }
+  if (!navigator.onLine) {
+    status.textContent = 'Conecte-se à internet para verificar os anúncios.';
     return;
   }
   if (single && links[0].jobLink.trim() !== $('#jobLink').value.trim()) return;
@@ -905,19 +913,23 @@ async function verifySavedPostings(single) {
   try {
     const results = await mapLimited(links, 3, async target => {
       controller.signal.throwIfAborted();
-      const state = await checkPosting(target.jobLink, {signal: controller.signal});
+      const current = records.find(r => r.id === target.id);
+      if (!canCheckPosting(current) || current.jobLink !== target.jobLink) return;
+      const result = await checkPostingDetail(target.jobLink, {signal: controller.signal});
       if (!single && !controller.signal.aborted) status.textContent = `Verificados ${++done} de ${links.length} anúncios…`;
-      return {target, state, at: new Date().toISOString()};
+      return {target, ...result, at: new Date().toISOString()};
     });
     if (postingRun !== controller) return;
     const counts = {open: 0, closed: 0, unknown: 0};
+    const reasons = new Map();
     const updates = new Map();
     for (const {value} of results) {
       if (!value) continue;
-      const {target, state, at} = value;
+      const {target, state, reason, at} = value;
       const current = records.find(r => r.id === target.id);
-      if (!current || current.jobLink !== target.jobLink) continue;
-      const updated = applyPostingCheck(current, state, at);
+      if (!canCheckPosting(current) || current.jobLink !== target.jobLink) continue;
+      const updated = applyPostingCheck(current, state, at, reason);
+      if (reason) reasons.set(reason, (reasons.get(reason) || 0) + 1);
       updates.set(current.id, updated);
       counts[state]++;
       if (jobDialog.open && $('#id').value === current.id && $('#status').value === current.status && updated.status !== current.status) {
@@ -942,8 +954,9 @@ async function verifySavedPostings(single) {
     }
     if (!single) {
       const countLabel = (n, singular) => `${n} ${singular}${n === 1 ? '' : 's'}`;
+      const details = [...reasons].map(([reason, n]) => `${postingReasons[reason]} (${n})`).join(', ');
       status.textContent = [countLabel(counts.open, 'aberta'), countLabel(counts.closed, 'encerrada'),
-        countLabel(counts.unknown, 'inconclusiva'), `${targets.length - links.length} sem link`].join(' · ') + '.';
+        countLabel(counts.unknown, 'inconclusiva') + (details ? ' (' + details + ')' : ''), `${targets.length - links.length} sem link`].join(' · ') + '.';
     }
   } finally {
     if (postingRun === controller) {
@@ -2612,7 +2625,10 @@ function setupEvents() {
       description: draft.get('jobDescription'), link: draft.get('jobLink')
     });
   });
-  $('#status').addEventListener('change', updateApplicationDateField);
+  $('#status').addEventListener('change', () => {
+    updateApplicationDateField();
+    renderPostingCheck(records.find(r => r.id === $('#id').value));
+  });
   $('#closeEmailDialog').addEventListener('click', () => emailDialog.close());
   $('#emailForm').addEventListener('submit', event => {
     event.preventDefault();
