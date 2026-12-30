@@ -139,8 +139,20 @@ main { width: min(1240px, 100%); margin: 0 auto; padding: 24px 16px calc(112px +
 .opportunity-empty { display: grid; gap: 8px; padding: 8px 2px; }
 .report-status { max-width: 42rem; margin: 0 0 16px; }
 .insights-page .report-grid { margin-top: 4px; }
-.pipeline-list-panel { padding-top: 14px; }
-.pipeline-list-panel .job-list { margin-top: 0; }
+.pipeline-shell { padding-top: 16px; }
+.pipeline-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.pipeline-search { flex: 1 1 min(100%, 280px); margin: 0; }
+.pipeline-shell .job-list { margin-top: 4px; }
+.pipeline-shell .filter-panel { margin: 0 0 16px; }
+.pipeline-shell .empty-state { margin-top: 8px; }
+.page-secondary-link { margin: 0; align-self: flex-end; }
+.page-secondary-link .text-button { padding-inline: 0; font-size: .8125rem; }
+details.dashboard-panel { padding: 0; overflow: hidden; }
+details.dashboard-panel > summary.dashboard-panel-summary { padding: 18px; margin: 0; border-radius: var(--radius-md); }
+details.dashboard-panel[open] > :not(summary) { padding: 0 18px 18px; }
+.company-alert:empty { display: none; margin: 0; }
+.company-results-panel .dashboard-panel-head { margin-bottom: 12px; }
+.company-results-panel .dashboard-panel-head h3 { margin: 0; font-size: 1.0625rem; }
 .dashboard-panel .filter-panel { margin: 12px 0 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
 .dashboard-panel .search-row { margin-top: 4px; }
 .dashboard-feed .followup-item { border-top: 1px solid var(--line); padding-inline: 2px; }

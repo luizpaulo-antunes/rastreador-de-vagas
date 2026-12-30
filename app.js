@@ -292,7 +292,6 @@ function renderMetrics(followups) {
   if (savedOnly) briefBits.push(`${savedOnly} ainda em avaliação`);
   const brief = `${briefBits.join(' · ')}.`;
   $('#dashboardBrief').textContent = brief;
-  $('#pipelineBrief').textContent = `Funil por etapa · ${tracked.length} ${tracked.length === 1 ? 'vaga rastreada' : 'vagas rastreadas'}${prepare ? ` · ${prepare} para enviar` : ''}.`;
   const searchBrief = prepare
     ? `${prepare} ${prepare === 1 ? 'vaga pronta' : 'vagas prontas'} no pipeline · busca até 10 anúncios novos fora do rastreador.`
     : 'Busca anúncios alinhados ao currículo e fora do que você já cadastrou.';
@@ -307,12 +306,40 @@ function renderMetrics(followups) {
   $('#dashboardDate').textContent = new Intl.DateTimeFormat('pt-BR', {day: 'numeric', month: 'long'}).format(new Date(`${today}T12:00:00`));
 }
 
+function updatePipelineBrief(list) {
+  const brief = $('#pipelineBrief');
+  if (!brief) return;
+  if (activeView === 'applied') {
+    const prepare = records.filter(record => record.status === 'Para aplicar').length;
+    brief.textContent = prepare
+      ? `${prepare} ${prepare === 1 ? 'vaga' : 'vagas'} em Para preparar aguardam a data de envio.`
+      : 'Importe ou cadastre vagas em Para preparar antes de registrar envios.';
+    return;
+  }
+  if (activeView === 'followups') {
+    const pending = records.filter(hasPendingFollowup).length;
+    brief.textContent = pending
+      ? `${pending} ${pending === 1 ? 'follow-up pendente' : 'follow-ups pendentes'}.`
+      : 'Nenhum follow-up agendado no momento.';
+    return;
+  }
+  if (activeView !== 'pipeline') return;
+  const prepare = records.filter(record => record.status === 'Para aplicar').length;
+  const tracked = trackedRecords(records).length;
+  const parts = hasActiveJobFilters()
+    ? [`${list.length} ${list.length === 1 ? 'vaga' : 'vagas'} no recorte`]
+    : [`${tracked} ${tracked === 1 ? 'vaga rastreada' : 'vagas rastreadas'}`];
+  if (prepare && !$('#statusFilter').value) parts.push(`${prepare} para enviar`);
+  brief.textContent = `${parts.join(' · ')}.`;
+}
+
 function renderJobs() {
   const list = filteredRecords();
   const groups = groupPipelineRecords(list, {today: localToday()});
   const activeFilters = hasActiveJobFilters();
   const totalLabel = `${list.length} ${list.length === 1 ? 'vaga' : 'vagas'}`;
   $('#resultCount').textContent = totalLabel;
+  updatePipelineBrief(list);
   $('#emptyState').hidden = list.length > 0;
   $('#jobList').innerHTML = groups.map(group => {
     const headingId = `pipeline-group-${group.id}`;
@@ -588,12 +615,7 @@ function renderSearchReport() {
     return;
   }
   const {applications, companies, replies} = report;
-  const briefParts = [
-    `${applications} ${applications === 1 ? 'candidatura' : 'candidaturas'} no recorte`,
-    companies ? `${companies} ${companies === 1 ? 'empresa' : 'empresas'}` : '',
-    report.recruiterInvites ? `${report.recruiterInvites} ${report.recruiterInvites === 1 ? 'convite' : 'convites'}` : ''
-  ].filter(Boolean);
-  $('#reportBrief').textContent = `${briefParts.join(' · ')}.`;
+  $('#reportBrief').textContent = 'Balanço do período selecionado — detalhes nos painéis abaixo.';
   $('#reportMetrics').innerHTML = [
     ['Taxa de retorno', applications ? `${percent(replies, applications)}%` : '—', applications ? `${replies} de ${applications} envios` : 'Sem envios no período'],
     ['Candidaturas enviadas', applications, `${companies} ${companies === 1 ? 'empresa' : 'empresas'}`],
@@ -722,14 +744,13 @@ function renderCompanies() {
   setMetric('company-replies', `${replies} com retorno`);
   setMetric('company-rate', count ? `${percent(replies, count)}%` : '—');
   if (!totalApplications) {
-    $('#companiesBrief').textContent = 'Uma visão por empresa depois do primeiro envio de candidatura.';
+    $('#companiesBrief').textContent = 'Histórico por empresa após o primeiro envio de candidatura.';
   } else if (filters.from && filters.to && filters.from > filters.to) {
     $('#companiesBrief').textContent = summary;
   } else {
-    const rate = count ? `${percent(replies, count)}% com retorno` : 'sem retornos ainda';
-    $('#companiesBrief').textContent = `${companies.length} ${companies.length === 1 ? 'empresa' : 'empresas'} · ${count} ${count === 1 ? 'envio' : 'envios'} · ${rate}.`;
+    $('#companiesBrief').textContent = 'Use os filtros para refinar empresas e candidaturas.';
   }
-  $('#companySummary').textContent = summary && companies.length ? summary : '';
+  $('#companySummary').textContent = summary;
   cards.innerHTML = companies.map(group => {
     return `<article class="company-card"><header>${companyAvatar(group.name)}<div><h3>${escapeHtml(group.name)}</h3>
       <small>${group.jobs.length} ${group.jobs.length === 1 ? 'candidatura' : 'candidaturas'}</small></div></header>

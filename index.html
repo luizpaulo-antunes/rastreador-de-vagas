@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=57">
+  <link rel="stylesheet" href="styles.css?v=58">
 </head>
 <body>
   <div class="app-shell">
@@ -144,24 +144,8 @@
             <h2 id="searchTitle" tabindex="-1">Buscar vagas</h2>
             <p id="searchBrief" class="dashboard-brief"></p>
           </div>
+          <p class="page-secondary-link"><a class="text-button" href="#inicio">Indicadores gerais no Início</a></p>
         </header>
-        <div class="dashboard-kpis" aria-label="Indicadores da busca">
-          <article class="dash-kpi dash-kpi-primary">
-            <span class="dash-kpi-label">Candidaturas enviadas</span>
-            <strong class="dash-kpi-value" data-metric="applications">0</strong>
-            <p class="dash-kpi-detail"><span data-metric="response">—</span> com retorno</p>
-          </article>
-          <article class="dash-kpi">
-            <span class="dash-kpi-label">Em processo seletivo</span>
-            <strong class="dash-kpi-value" data-metric="interview">0</strong>
-            <p class="dash-kpi-detail">etapas ativas no funil</p>
-          </article>
-          <article class="dash-kpi">
-            <span class="dash-kpi-label">Follow-ups pendentes</span>
-            <strong class="dash-kpi-value" data-metric="followups">0</strong>
-            <p class="dash-kpi-detail" data-metric="followup-detail">nada agendado</p>
-          </article>
-        </div>
         <div class="dashboard-layout discovery-layout">
           <section class="dashboard-panel">
             <div class="dashboard-panel-head"><h3>Critérios da busca</h3></div>
@@ -180,9 +164,8 @@
               <button class="secondary-button" data-job-resume type="button" hidden>Abrir Currículos</button>
             </form>
           </section>
-          <aside class="dashboard-panel discovery-help" aria-labelledby="searchSourcesTitle">
-            <div class="dashboard-panel-head"><h3 id="searchSourcesTitle">Fontes e atalhos</h3></div>
-            <p class="dashboard-panel-lead">InHire, Quickin, Greenhouse, Ashby, Lever, SmartRecruiters e Workable.</p>
+          <details class="dashboard-panel discovery-help" aria-labelledby="searchSourcesTitle">
+            <summary class="dashboard-panel-summary"><strong id="searchSourcesTitle">Fontes e atalhos</strong><small>InHire, Greenhouse, portais e Google</small></summary>
             <p data-job-extra-source hidden class="dashboard-panel-lead">O catálogo Jobicy pode exigir confirmação do site de candidatura.</p>
             <details class="dashboard-disclosure" data-job-sources hidden>
               <summary>Disponibilidade das fontes</summary>
@@ -210,7 +193,7 @@
               </div>
             </details>
             <a class="text-button" data-job-google href="https://www.google.com/search?q=hiring+brazil+remote+-site%3Asylision.com+-Sylision" target="_blank" rel="noopener noreferrer">Explorar mais no Google</a>
-          </aside>
+          </details>
         </div>
         <section class="dashboard-panel dashboard-panel-span discovery-output" aria-label="Resultados da busca">
           <div data-job-output></div>
@@ -224,24 +207,8 @@
             <h2 id="importTitle" tabindex="-1">Importar vagas</h2>
             <p id="importBrief" class="dashboard-brief"></p>
           </div>
+          <p class="page-secondary-link"><a class="text-button" href="#inicio">Indicadores gerais no Início</a></p>
         </header>
-        <div class="dashboard-kpis" aria-label="Indicadores da busca">
-          <article class="dash-kpi dash-kpi-primary">
-            <span class="dash-kpi-label">Candidaturas enviadas</span>
-            <strong class="dash-kpi-value" data-metric="applications">0</strong>
-            <p class="dash-kpi-detail"><span data-metric="response">—</span> com retorno</p>
-          </article>
-          <article class="dash-kpi">
-            <span class="dash-kpi-label">Em processo seletivo</span>
-            <strong class="dash-kpi-value" data-metric="interview">0</strong>
-            <p class="dash-kpi-detail">etapas ativas no funil</p>
-          </article>
-          <article class="dash-kpi">
-            <span class="dash-kpi-label">Follow-ups pendentes</span>
-            <strong class="dash-kpi-value" data-metric="followups">0</strong>
-            <p class="dash-kpi-detail" data-metric="followup-detail">nada agendado</p>
-          </article>
-        </div>
         <div class="dashboard-layout discovery-layout">
           <section class="dashboard-panel">
             <div class="dashboard-panel-head"><h3>Links para importar</h3></div>
@@ -257,14 +224,14 @@
               <button class="primary-button" type="submit" data-job-run>Ler anúncios</button>
             </form>
           </section>
-          <aside class="dashboard-panel discovery-help" aria-labelledby="importHelpTitle">
-            <div class="dashboard-panel-head"><h3 id="importHelpTitle">Fluxo</h3></div>
+          <details class="dashboard-panel discovery-help" aria-labelledby="importHelpTitle">
+            <summary class="dashboard-panel-summary"><strong id="importHelpTitle">Como funciona</strong><small>Cole links → revise → salve em Para preparar</small></summary>
             <ol class="dashboard-steps">
               <li>Cole os links encontrados.</li>
               <li>Revise cargo, empresa e aderência.</li>
               <li>Salve — as vagas vão para <strong>Para preparar</strong> em Vagas.</li>
             </ol>
-          </aside>
+          </details>
         </div>
         <section class="dashboard-panel dashboard-panel-span discovery-output" aria-label="Resultados da importação">
           <div data-job-output></div>
@@ -279,77 +246,55 @@
             <p id="pipelineBrief" class="dashboard-brief"></p>
           </div>
           <div class="page-hero-actions">
+            <a class="text-button" href="#inicio">Indicadores</a>
             <button class="primary-button" id="newDesktopBtn" type="button"><span aria-hidden="true">＋</span> Nova vaga</button>
           </div>
         </header>
-        <div class="dashboard-kpis" aria-label="Indicadores da busca">
-          <article class="dash-kpi dash-kpi-primary">
-            <span class="dash-kpi-label">Candidaturas enviadas</span>
-            <strong class="dash-kpi-value" data-metric="applications">0</strong>
-            <p class="dash-kpi-detail"><span data-metric="response">—</span> com retorno</p>
-          </article>
-          <article class="dash-kpi">
-            <span class="dash-kpi-label">Em processo seletivo</span>
-            <strong class="dash-kpi-value" data-metric="interview">0</strong>
-            <p class="dash-kpi-detail">etapas ativas no funil</p>
-          </article>
-          <article class="dash-kpi">
-            <span class="dash-kpi-label">Follow-ups pendentes</span>
-            <strong class="dash-kpi-value" data-metric="followups">0</strong>
-            <p class="dash-kpi-detail" data-metric="followup-detail">nada agendado</p>
-          </article>
-        </div>
         <nav class="workflow-nav" aria-label="Acompanhamento de candidaturas">
           <a href="#candidaturas" data-workflow-view="pipeline">Por etapa</a>
           <a href="#registrar-envios" data-workflow-view="applied">Marcar envios</a>
           <a href="#follow-ups" data-workflow-view="followups">Follow-ups</a>
         </nav>
         <div data-page="pipeline" hidden>
-          <div class="dashboard-layout dashboard-layout-stack">
-            <section class="dashboard-panel dashboard-panel-span">
-              <div class="dashboard-panel-head">
-                <h3>Filtrar pipeline</h3>
-                <span class="count-pill" id="resultCount" role="status" aria-live="polite" aria-atomic="true">0 vagas</span>
-              </div>
-              <div class="search-row">
+          <section class="dashboard-panel dashboard-panel-span pipeline-shell">
+            <div class="pipeline-toolbar">
+              <span class="count-pill" id="resultCount" role="status" aria-live="polite" aria-atomic="true">0 vagas</span>
+              <div class="search-row pipeline-search">
                 <label class="search-field">
-                  <span class="sr-only">Filtrar vagas salvas</span>
+                  <span class="sr-only">Buscar no pipeline</span>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-                  <input id="searchFilter" type="search" placeholder="Filtrar vagas salvas" autocomplete="off">
+                  <input id="searchFilter" type="search" placeholder="Buscar empresa, cargo ou notas" autocomplete="off">
                 </label>
                 <button class="filter-button" id="filterBtn" type="button" aria-expanded="false" aria-controls="filterPanel">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
                   Filtros <span class="filter-count" id="filterCount" hidden>0</span>
                 </button>
               </div>
-              <div class="filter-panel" id="filterPanel" hidden>
-                <label>Status<select id="statusFilter"><option value="">Todos</option></select></label>
-                <label>Origem<select id="sourceFilter"><option value="">Todas</option></select></label>
-                <label>Resposta<select id="responseFilter"><option value="">Todas</option></select></label>
-                <label>Prioridade<select id="priorityFilter"><option value="">Todas</option></select></label>
-                <button class="text-button" id="clearFilters" type="button">Limpar filtros</button>
-              </div>
-            </section>
-            <section class="dashboard-panel dashboard-panel-span pipeline-list-panel">
-              <div class="job-list" id="jobList"></div>
-              <div class="empty-state" id="emptyState" hidden>
-                <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
-                <h3 id="emptyStateTitle">Nenhuma vaga encontrada</h3>
-                <p id="emptyStateCopy">Ajuste os filtros ou adicione uma nova oportunidade.</p>
-                <button class="primary-button" id="emptyNewBtn" type="button">Nova vaga</button>
-                <button class="secondary-button" id="emptyClearFiltersBtn" type="button" hidden>Limpar filtros</button>
-              </div>
-            </section>
-          </div>
+            </div>
+            <div class="filter-panel" id="filterPanel" hidden>
+              <label>Status<select id="statusFilter"><option value="">Todos</option></select></label>
+              <label>Origem<select id="sourceFilter"><option value="">Todas</option></select></label>
+              <label>Resposta<select id="responseFilter"><option value="">Todas</option></select></label>
+              <label>Prioridade<select id="priorityFilter"><option value="">Todas</option></select></label>
+              <button class="text-button" id="clearFilters" type="button">Limpar filtros</button>
+            </div>
+            <div class="job-list" id="jobList"></div>
+            <div class="empty-state" id="emptyState" hidden>
+              <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+              <h3 id="emptyStateTitle">Nenhuma vaga encontrada</h3>
+              <p id="emptyStateCopy">Ajuste os filtros ou adicione uma nova oportunidade.</p>
+              <button class="primary-button" id="emptyNewBtn" type="button">Nova vaga</button>
+              <button class="secondary-button" id="emptyClearFiltersBtn" type="button" hidden>Limpar filtros</button>
+            </div>
+          </section>
         </div>
 
         <section id="appliedPage" class="dashboard-panel dashboard-panel-span applied-panel" data-page="applied" aria-label="Registrar envios" hidden>
-          <div class="dashboard-panel-head"><h3>Confirmar envios</h3></div>
-          <p class="dashboard-panel-lead">Selecione vagas em <strong>Para preparar</strong>, informe a data do envio e o app agenda o follow-up.</p>
+          <p class="dashboard-panel-lead">Marque o envio das vagas em <strong>Para preparar</strong>. O follow-up é agendado automaticamente.</p>
           <div data-job-output></div>
         </section>
         <section class="dashboard-panel dashboard-panel-span followups-section" id="followupsSection" data-page="followups" aria-labelledby="followupTitle" hidden>
-          <div class="dashboard-panel-head"><h3 id="followupTitle">Agenda completa</h3><a class="text-button" href="#inicio">Voltar ao início</a></div>
+          <div class="dashboard-panel-head"><h3 id="followupTitle">Agenda de follow-ups</h3><a class="text-button" href="#inicio">Prioridades no Início</a></div>
           <div id="followupList" class="dashboard-feed"></div>
         </section>
       </section>
@@ -381,7 +326,7 @@
         </div>
         <div class="dashboard-layout dashboard-layout-stack">
           <section class="dashboard-panel dashboard-panel-span">
-            <p id="companySummary" class="dashboard-panel-lead" role="status"></p>
+            <p id="companySummary" class="dashboard-panel-lead company-alert" role="status"></p>
             <form id="companyFilters" class="company-tools" role="search" aria-label="Filtrar candidaturas por empresa">
               <label>Buscar empresa<input id="companySearch" name="search" type="search" placeholder="Nome da empresa"></label>
               <label>Situação atual<select id="companyStatus" name="status"></select></label>
@@ -398,7 +343,8 @@
               <button class="text-button" id="companyClear" type="button" hidden>Limpar filtros</button>
             </form>
           </section>
-          <section class="dashboard-panel dashboard-panel-span">
+          <section class="dashboard-panel dashboard-panel-span company-results-panel">
+            <div class="dashboard-panel-head"><h3>Empresas no recorte</h3></div>
             <div id="companyCards" class="company-grid"></div>
           </section>
         </div>
@@ -902,6 +848,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=59"></script>
+  <script type="module" src="app.js?v=60"></script>
 </body>
 </html>
