@@ -161,6 +161,8 @@
                 <label class="discovery-check"><input type="checkbox" data-job-exclude-gupy checked> Excluir Gupy</label>
               </div>
               <label class="discovery-check"><input type="checkbox" data-job-monitor> Monitorar empresas a cada 30 minutos enquanto o rastreador estiver aberto</label>
+              <details><summary>Empresas-alvo</summary><label>Selecione as empresas para busca e monitoramento. A seleção vazia consulta todas.
+                <select data-job-boards multiple size="8" aria-label="Empresas-alvo"></select></label></details>
               <button class="primary-button" data-job-run type="submit">Buscar pelo currículo</button>
               <button class="secondary-button" data-job-resume type="button" hidden>Abrir Currículos</button>
             </form>
@@ -869,6 +871,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=61"></script>
+  <script type="module" src="app.js?v=62"></script>
 </body>
 </html>

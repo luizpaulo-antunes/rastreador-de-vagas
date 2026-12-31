@@ -1,3 +1,4 @@
+import {usesSeniorQaCriteria, evaluateSeniorQa} from './eligibility.js?v=1';
 import {validDate} from './job-dates.js?v=23';
 import {isLinkedInJobLink} from './job-import.js?v=61';
 import {postingPlatform, workMode} from './job-discovery.js?v=61';
@@ -41,6 +42,7 @@ export function recordFromDiscoveredPosting(job, {id, profile, today, updatedAt 
     sourceDetail: platform,
     postingPlatform: platform,
     ...(job.alternateLinks?.length ? {alternateLinks: job.alternateLinks.filter(Boolean)} : {}),
+    ...(usesSeniorQaCriteria(profile) ? {postingEligibility: evaluateSeniorQa(job, workMode(job))} : {}),
     postingCheckedAt: job.checkedAt || updatedAt,
     postingVerification: job.verification || 'unconfirmed',
     postingDate: validDate(posted) ? posted : '',

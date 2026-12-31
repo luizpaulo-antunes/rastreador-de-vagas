@@ -51,7 +51,7 @@ export const techCareerSites = [
   ...QUICKIN_BOARDS.map(board => [board.name, `https://jobs.quickin.io/${board.slug}/jobs`]),
   ...SMARTRECRUITERS_BOARDS.map(board => [board, `https://careers.smartrecruiters.com/${board}`]),
   ...WORKABLE_BOARDS.map(board => [board, `https://apply.workable.com/${board}/`]),
-].map(([board, url]) => ({name: BOARD_NAMES[board] || board[0].toUpperCase() + board.slice(1), url, qa: QA_BOARDS.has(board)}))
+].map(([board, url]) => ({board, name: BOARD_NAMES[board] || board[0].toUpperCase() + board.slice(1), url, qa: QA_BOARDS.has(board)}))
   .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
 export async function mapLimited(items, limit, mapper) {
@@ -231,12 +231,13 @@ export async function searchCatalogs(profile, preferences, {signal} = {}) {
     }))};
   }});
 
-  const catalogs = await mapLimited(sources, 8, source => {
+  const selected = preferences.boards?.length ? sources.filter(s => preferences.boards.includes(s.board)) : sources;
+  const catalogs = await mapLimited(selected, 8, source => {
     signal?.throwIfAborted();
     return source.load();
   });
   signal?.throwIfAborted();
-  const statuses = sources.map(({platform, board}, i) => ({
+  const statuses = selected.map(({platform, board}, i) => ({
     key: platform + '/' + board, platform, board, available: Boolean(catalogs[i].value),
     incomplete: 0, checkedAt: new Date().toISOString()
   }));

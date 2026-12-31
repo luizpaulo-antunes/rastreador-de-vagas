@@ -1,7 +1,7 @@
 import {usesSeniorQaCriteria, evaluateSeniorQa} from './eligibility.js?v=1';
 import {analyzeJobDescription} from './profile-data.js?v=33';
 import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=61';
-import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=61';
+import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=62';
 import {normalizeJobLink} from './job-import.js?v=61';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=52';
@@ -32,7 +32,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     remoteOnly: control('remote')?.checked ?? SEARCH_DEFAULTS.remoteOnly,
     excludeGupy: control('exclude-gupy')?.checked ?? SEARCH_DEFAULTS.excludeGupy,
     maxAge: Number(control('max-age')?.value || SEARCH_DEFAULTS.maxAge),
-    keywords: control('keywords')?.value.trim() || ''
+    keywords: control('keywords')?.value.trim() || '',
+    boards: [...(control('boards')?.selectedOptions || [])].map(o => o.value)
   });
 
   function restorePreferences() {
@@ -44,6 +45,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     control('exclude-gupy').checked = options.excludeGupy === true;
     if (search) {
       control('max-age').value = ['7', '15', '30', '45', '90'].includes(String(options.maxAge)) ? String(options.maxAge) : '45';
+      for (const option of control('boards').options) option.selected = Array.isArray(options.boards) && options.boards.includes(option.value);
       control('keywords').value = typeof options.keywords === 'string' ? options.keywords : '';
       control('extra-source').hidden = options.excludeGupy;
     }
@@ -402,7 +404,10 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     window.setInterval(monitor, 60000);
     const sites = control('tech-sites');
     const qaSites = control('qa-sites');
-    for (const {name, url, qa} of techCareerSites) (qa ? qaSites : sites).append(new Option(name, url));
+    for (const {name, url, qa, board} of techCareerSites) {
+      (qa ? qaSites : sites).append(new Option(name, url));
+      control('boards').append(new Option(name, board));
+    }
     control('recruiter').selectedIndex = 0;
     updateRecruiterLinks();
     control('recruiter').addEventListener('input', updateRecruiterLinks);

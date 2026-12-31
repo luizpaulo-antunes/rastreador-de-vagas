@@ -8,10 +8,10 @@ import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=61';
 import {canCheckPosting, checkPostingDetail, applyPostingCheck, isClosedUnappliedPosting, postingLabels, postingReasons, reconcilePostingClosure} from './posting-check.js?v=61';
-import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=61';
-import {createJobDiscovery} from './job-discovery-ui.js?v=61';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=62';
+import {createJobDiscovery} from './job-discovery-ui.js?v=62';
 import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=61';
-import {recordFromDiscoveredPosting} from './job-posting-record.js?v=61';
+import {recordFromDiscoveredPosting} from './job-posting-record.js?v=62';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
