@@ -14,7 +14,10 @@ function parseUrl(value) {
 }
 
 export function normalizeJobLink(value) {
-  const url = parseUrl(String(value || '').trim());
+  const input = String(value || '').trim();
+  const markdown = input.match(/^\[[^\]\n]*\]\((https?\\?:\/\/[^\s<>]+)\)$/i);
+  const address = (markdown?.[1] || input).replace(/^(https?)\\:\/\//i, '$1://');
+  const url = parseUrl(/^vagas\.jobii\.com\.br\/vagas\/\d+(?:[/?#]|$)/i.test(address) ? 'https://' + address : address);
   const hostname = url?.hostname;
   if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.port
     || !hostname.includes('.') || /^\d+\.\d+\.\d+\.\d+$/.test(hostname) || hostname.includes(':')
@@ -143,9 +146,50 @@ function structuredJob(data, link) {
   };
 }
 
+async function importJobii(link, id, fetchPage, signal) {
+  const response = await fetchPage('https://services.jobii.com.br/portal/jobs/' + id, {
+    credentials: 'omit', referrerPolicy: 'no-referrer',
+    signal: AbortSignal.any([AbortSignal.timeout(25000), ...(signal ? [signal] : [])])
+  });
+  if (response.status === 404 || response.status === 410) throw new Error('Esta vaga não está mais disponível na Jobii.');
+  if (!response.ok) throw new Error('A Jobii não retornou os dados da vaga. Tente novamente em instantes.');
+  const job = await response.json();
+  const body = cleanJobText(postingText(job?.description)).replace(/\u00a0/g, ' ');
+  if (String(job?.id) !== id || !job.name?.trim() || !body) throw new Error(UNREADABLE_LINK);
+  const title = job.name.trim();
+  const level = job.experience?.trim();
+  const contract = Array.isArray(job.hireFormat) ? job.hireFormat.filter(Boolean).join(' / ') : '';
+  // Some postings identify the employer only in their explicit company heading.
+  const companyHeading = body.match(/^[^\p{L}\p{N}\n]*Sobre (?:a|o) (\p{Lu}[^:\n]{0,99}):\s*$/mu)?.[1];
+  const company = /^(?:Vaga|Empresa|Cargo|Oportunidade|Time|Equipe|Projeto|Área|Posição)$/iu.test(companyHeading) ? '' : companyHeading;
+  const sections = [body];
+  for (const [heading, skills] of [['Competências técnicas', job.hardSkills], ['Competências comportamentais', job.softSkills]]) {
+    if (Array.isArray(skills) && skills.length) sections.push(heading + '\n' + skills.join(', '));
+  }
+  return {
+    title: level && !title.toLocaleLowerCase('pt-BR').includes(level.toLocaleLowerCase('pt-BR')) ? title + ' — ' + level : title,
+    company: company || '', description: sections.join('\n\n').slice(0, MAX_DESCRIPTION_LENGTH),
+    workplace: job.workFormat || '', location: job.address || '', contract, link, platform: 'Jobii',
+    ...(job.status?.name === 'OPENED' ? {verification: 'published'} : {}),
+    ...(/^(?:CLOSED|CANCELLED|CANCELED|EXPIRED)$/.test(job.status?.name || '') ? {closed: true} : {})
+  };
+}
+
 export async function importJobFromLink(value, {fetchPage = fetch, signal} = {}) {
   const link = normalizeJobLink(value);
-  const isLinkedIn = isLinkedInJobLink(link) && new URL(link).hostname !== 'lnkd.in';
+  const url = new URL(link);
+  const jobiiId = url.hostname === 'vagas.jobii.com.br' && url.pathname.match(/^\/vagas\/(\d+)\/?$/)?.[1];
+  if (jobiiId) {
+    try { return await importJobii(link, jobiiId, fetchPage, signal); }
+    catch (error) {
+      if (signal?.aborted) throw error;
+      if (error instanceof TypeError || error instanceof SyntaxError || error.name === 'TimeoutError') {
+        throw new Error('Não foi possível ler os dados da Jobii. Tente novamente em instantes.');
+      }
+      throw error;
+    }
+  }
+  const isLinkedIn = isLinkedInJobLink(link) && url.hostname !== 'lnkd.in';
   const headers = {Accept: 'application/json'};
   if (isLinkedIn) headers['X-Target-Selector'] = '.show-more-less-html__markup';
   else headers['X-Respond-With'] = 'html+content';

@@ -4,15 +4,15 @@ import {linkedInSkillSource, confirmedSkillSource} from './linkedin-skills.js?v=
 import {usesSeniorQaCriteria, evaluateSeniorQa} from './eligibility.js?v=1';
 import {summarizeCompanies} from './job-companies.js?v=63';
 import {normalizeJobRecord, parseJobBackup, restoreJobBackup, uid} from './job-records.js?v=63';
-import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=63';
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=64';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
-import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=61';
-import {canCheckPosting, checkPostingDetail, applyPostingCheck, isClosedUnappliedPosting, postingLabels, postingReasons, reconcilePostingClosure} from './posting-check.js?v=63';
-import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=62';
-import {createJobDiscovery} from './job-discovery-ui.js?v=63';
-import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=61';
-import {recordFromDiscoveredPosting} from './job-posting-record.js?v=63';
+import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=64';
+import {canCheckPosting, checkPostingDetail, applyPostingCheck, isClosedUnappliedPosting, postingLabels, postingReasons, reconcilePostingClosure} from './posting-check.js?v=64';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=64';
+import {createJobDiscovery} from './job-discovery-ui.js?v=64';
+import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=64';
+import {recordFromDiscoveredPosting} from './job-posting-record.js?v=64';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,

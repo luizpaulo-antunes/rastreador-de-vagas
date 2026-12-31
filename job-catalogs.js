@@ -1,5 +1,5 @@
-import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=61';
-import {importJobFromLink} from './job-import.js?v=61';
+import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=64';
+import {importJobFromLink, normalizeJobLink} from './job-import.js?v=64';
 
 const INHIRE_API = 'https://api.inhire.app/job-posts/public/pages';
 const INHIRE_BOARDS = [
@@ -145,6 +145,7 @@ async function smartRecruitersDetail(board, id, signal) {
 }
 
 export async function readPosting(link, {signal} = {}) {
+  link = normalizeJobLink(link);
   const url = new URL(link);
   const tenant = url.hostname.match(/^([a-z0-9-]+)\.inhire\.app$/)?.[1];
   const id = url.pathname.match(/\/vagas\/([\da-f-]{36})(?:\/|$)/i)?.[1];

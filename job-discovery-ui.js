@@ -1,8 +1,8 @@
 import {usesSeniorQaCriteria, evaluateSeniorQa} from './eligibility.js?v=1';
 import {analyzeJobDescription} from './profile-data.js?v=33';
-import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=61';
-import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=62';
-import {normalizeJobLink} from './job-import.js?v=61';
+import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=64';
+import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=64';
+import {normalizeJobLink} from './job-import.js?v=64';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=63';
 

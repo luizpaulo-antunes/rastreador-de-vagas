@@ -1,4 +1,4 @@
-import {normalizeJobLink, selectJobPosting} from './job-import.js?v=61';
+import {normalizeJobLink, selectJobPosting} from './job-import.js?v=64';
 import {hasApplicationStatus, isApplication} from './job-metrics.js?v=63';
 import {validDate} from './job-dates.js?v=23';
 import {processEvents} from './job-results.js?v=63';

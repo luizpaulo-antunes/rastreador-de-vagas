@@ -1,6 +1,6 @@
 import {evaluateSeniorQa, usesSeniorQaCriteria} from './eligibility.js?v=1';
 import {analyzeJobDescription} from './profile-data.js?v=33';
-import {normalizeJobLink} from './job-import.js?v=61';
+import {normalizeJobLink} from './job-import.js?v=64';
 import {addDays, localToday} from './job-dates.js?v=23';
 
 const DAY = 86_400_000;
@@ -19,7 +19,7 @@ export const normalizeSearchText = value => String(value || '').normalize('NFD')
 export function postingPlatform(link) {
   try {
     const host = new URL(link).hostname.replace(/\.$/, '');
-    const platforms = {'gupy.io': 'Gupy', 'gupy.com.br': 'Gupy', 'inhire.app': 'InHire', 'quickin.io': 'Quickin', 'recrutei.com.br': 'Recrutei', 'solides.com.br': 'Sólides', 'breezy.hr': 'Breezy', 'greenhouse.io': 'Greenhouse', 'ashbyhq.com': 'Ashby', 'lever.co': 'Lever', 'applytojob.com': 'JazzHR', 'jobicy.com': 'Jobicy', 'linkedin.com': 'LinkedIn', 'indeed.com': 'Indeed', 'smartrecruiters.com': 'SmartRecruiters', 'workable.com': 'Workable', 'sylision.com': 'Sylision'};
+    const platforms = {'vagas.jobii.com.br': 'Jobii', 'gupy.io': 'Gupy', 'gupy.com.br': 'Gupy', 'inhire.app': 'InHire', 'quickin.io': 'Quickin', 'recrutei.com.br': 'Recrutei', 'solides.com.br': 'Sólides', 'breezy.hr': 'Breezy', 'greenhouse.io': 'Greenhouse', 'ashbyhq.com': 'Ashby', 'lever.co': 'Lever', 'applytojob.com': 'JazzHR', 'jobicy.com': 'Jobicy', 'linkedin.com': 'LinkedIn', 'indeed.com': 'Indeed', 'smartrecruiters.com': 'SmartRecruiters', 'workable.com': 'Workable', 'sylision.com': 'Sylision'};
     return Object.entries(platforms).find(([domain]) => host === domain || host.endsWith('.' + domain))?.[1] || host.replace(/^www\./, '');
   } catch {
     return '';
@@ -147,7 +147,7 @@ export function parsePostingLinks(input) {
   const lines = input.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const seen = new Set();
   return lines.map(line => {
-    const candidate = line.match(/https?:\/\/[^\s<>"|]+/i)?.[0].replace(/[)\],.;]+$/, '') || line;
+    const candidate = line.startsWith('[') && postingKey(line) ? line : line.match(/https?:\/\/[^\s<>"|]+/i)?.[0].replace(/[)\],.;]+$/, '') || line;
     const key = postingKey(candidate);
     if (!key) return {title: line.slice(0, 180), error: 'Informe um link público da vaga.'};
     if (seen.has(key)) return null;
