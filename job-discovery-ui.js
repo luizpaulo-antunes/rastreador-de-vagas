@@ -1,11 +1,12 @@
+import {usesSeniorQaCriteria, evaluateSeniorQa} from './eligibility.js?v=1';
 import {analyzeJobDescription} from './profile-data.js?v=33';
-import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=49';
-import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=49';
-import {normalizeJobLink} from './job-import.js?v=34';
+import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=61';
+import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=61';
+import {normalizeJobLink} from './job-import.js?v=61';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=52';
 
-export function createJobDiscovery({root, mode, getUserId, getProfile, getRecords, persist, discard, prepare, suggestResume, openResumes, escapeHtml, formatDate}) {
+export function createJobDiscovery({root, mode, getUserId, getProfile, getRecords, persist, discard, prepare, suggestResume, openResumes, announce, escapeHtml, formatDate}) {
   const control = part => root.querySelector(`[data-job-${part}]`);
   const search = mode === 'search';
   const applied = mode === 'applied';
@@ -99,6 +100,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       draw();
     }
     if (search) {
+      control('monitor').checked = readWatch().enabled ?? usesSeniorQaCriteria(getProfile());
+      if (!operation) renderSources(readWatch().checked || []);
       updateRecruiterLinks();
       refresh();
     }
@@ -106,14 +109,17 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
 
   function searchItems() {
     const alreadySaved = createPostingMatcher(getRecords());
-    return searchMatches.filter(job => !alreadySaved(job)).slice(0, 10);
+    const fresh = searchMatches.filter(job => !alreadySaved(job));
+    return [...fresh.filter(job => job.eligibility?.state !== 'review').slice(0, 10), ...fresh.filter(job => job.eligibility?.state === 'review').slice(0, 10)];
   }
 
   function searchNotice() {
     const {succeeded, failed, incomplete} = searchSummary;
     if (!succeeded) return 'As fontes estão indisponíveis. Tente buscar novamente.';
+    const eligible = items.filter(job => !reason(job)).length;
+    const pending = items.length - eligible;
     const text = items.length
-      ? `${items.length} ${items.length === 1 ? 'vaga nova' : 'vagas novas'}. ${succeeded} ${succeeded === 1 ? 'catálogo consultado' : 'catálogos consultados'}.`
+      ? `${eligible} para aplicar · ${pending} a confirmar. ${succeeded} ${succeeded === 1 ? 'catálogo consultado' : 'catálogos consultados'}.`
       : 'Nenhuma vaga nova corresponde a estes filtros. Você pode ampliar o período ou ajustar os termos.';
     return failed || incomplete ? text + ' Algumas fontes ou descrições ficaram indisponíveis.' : text;
   }
@@ -131,7 +137,11 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     return applied ? undefined : existingPosting(job, getRecords());
   }
 
-  function reason(job, duplicate = matchingRecord(job)) {
+  function eligibility(job) {
+    return !applied && usesSeniorQaCriteria(getProfile()) ? evaluateSeniorQa(job, workMode(job)) : null;
+  }
+
+  function reason(job, duplicate = matchingRecord(job), inspectCriteria = true) {
     if (applied) return '';
     if (isSylisionPosting(job)) return SYLISION_EXCLUSION;
     if (job.error && !job.link) return job.error;
@@ -139,6 +149,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     if (isClosedPosting(job) || Date.parse(job.expiresAt) <= Date.now()) return 'Candidatura encerrada ou prazo expirado';
     const options = prefs();
     if (options.excludeGupy && (job.platform === 'Gupy' || job.applicationDestinationUnknown)) return 'Excluída pelo filtro de plataforma';
+    const decision = inspectCriteria && eligibility(job);
+    if (decision && decision.state !== 'eligible') return (decision.state === 'review' ? 'A confirmar' : 'Excluída') + ' · ' + decision.criteria.filter(c => c.state !== 'ok').map(c => c.label).join(', ');
     if (options.remoteOnly && workMode(job) === 'onsite') return 'Excluída pelo filtro de trabalho remoto';
     return '';
   }
@@ -167,7 +179,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       const coverage = analysis?.totalRequirementCount ? ` · ${analysis.evaluatedRequirementCount} de ${analysis.totalRequirementCount} itens comparados` : '';
       const matches = analysis?.matches.slice(0, 4).map(item => item.label).join(', ');
       const resume = !applied && !blocked && suggestResume(job.description || '');
-      const needsReview = !search && !applied && link && !blocked;
+      const decision = eligibility(job);
+      const needsReview = !search && !applied && link && (!blocked || (!duplicate && decision?.state === 'review'));
       const title = duplicate?.role || job.title || (blocked ? (job.platform ? 'Anúncio na ' + job.platform : 'Link indisponível') : 'Vaga a completar');
       const company = duplicate?.company || job.company;
       return `<article class="discovery-card opportunity-card" data-discovery-index="${index}">
@@ -176,10 +189,11 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
           <span><strong>${escapeHtml(title)}</strong>${company ? `<span>${escapeHtml(company)}</span>` : ''}</span>
         </label>
         <p class="report-note">${escapeHtml(blocked || metadata(job))}</p>
+        ${decision ? `<details><summary>Critérios e evidências</summary>${decision.criteria.map(c => `<p><strong>${escapeHtml(c.label)}</strong> · ${escapeHtml(c.evidence)}</p>`).join('')}</details>` : ''}
         ${job.error && needsReview ? `<p class="discovery-row-error">${escapeHtml(job.error)} Preencha os dados abaixo.</p>` : ''}
         ${fit && !blocked ? `<p class="discovery-fit"><strong>${escapeHtml(fit)}</strong>${escapeHtml(coverage)}</p>` : ''}
         ${matches && !blocked ? `<p class="report-note">Em comum com seu currículo · ${escapeHtml(matches)}</p>` : ''}
-        ${resume ? `<p class="report-note">Currículo sugerido · ${escapeHtml(resume.label)}</p>` : ''}
+        ${resume ? `<p class="report-note">Currículo sugerido · ${escapeHtml([resume.label, resume.reason].filter(Boolean).join(' · '))}</p>` : ''}
         ${needsReview ? `<details ${!job.title || !job.company || opened.has(String(index)) ? 'open' : ''}>
           <summary>Revisar dados</summary>
           <div class="form-grid">
@@ -211,23 +225,40 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     saveButton.textContent = (applied ? 'Confirmar envios' : 'Salvar vagas') + (selected ? ` (${selected})` : '');
   }
 
+  const monitorKey = () => 'minhasVagas.companyWatch.v1.' + getUserId();
+  function readWatch() {
+    try { return JSON.parse(localStorage.getItem(monitorKey())) || {}; } catch { return {}; }
+  }
+  function writeWatch(state) {
+    if (!getUserId()) return;
+    try { localStorage.setItem(monitorKey(), JSON.stringify(state)); } catch { /* Monitoring continues for this visit. */ }
+  }
+  function reportWatch(found, ranked) {
+    const prior = readWatch();
+    const eligible = ranked.filter(job => job.eligibility?.state !== 'review' && !matchingRecord(job));
+    const counts = new Map();
+    for (const job of eligible) counts.set(job.catalogKey, (counts.get(job.catalogKey) || 0) + 1);
+    const checked = found.sources.map(s => ({...s, eligible: counts.get(s.key) || 0}));
+    const now = Date.now();
+    const seen = Object.fromEntries(Object.entries(prior.seen || {}).filter(([,at]) => now-at < 90*86400000));
+    const fresh = eligible.filter(job => !seen[job.link]);
+    for (const job of eligible) seen[job.link] = now;
+    writeWatch({...prior, at: now, checked, seen});
+    if (control('monitor').checked && fresh.length) announce(fresh.length + ' nova(s) vaga(s) compatível(is) em Buscar vagas.');
+    renderSources(checked);
+  }
+
   function renderSources(sources) {
-    const platforms = [...new Set(sources.map(source => source.platform))];
-    control('sources').hidden = !platforms.length;
-    control('source-list').innerHTML = platforms.map(platform => {
-      const boards = sources.filter(source => source.platform === platform);
-      const available = boards.filter(source => source.available);
-      const unavailable = boards.filter(source => !source.available);
-      return `<div class="catalog-status">
-        <strong>${escapeHtml(platform)} · ${available.length} de ${boards.length} disponíveis</strong>
-        ${available.length ? `<p>${escapeHtml(available.map(source => source.board).join(', '))}</p>` : ''}
-        ${unavailable.length ? `<p>Indisponíveis · ${escapeHtml(unavailable.map(source => source.board).join(', '))}</p>` : ''}
-      </div>`;
+    control('sources').hidden = !sources.length;
+    control('source-list').innerHTML = sources.map(s => {
+      const state = !s.available ? 'Consulta falhou' : s.incomplete ? `Consulta parcial · ${s.eligible || 0} elegíveis`
+        : s.eligible ? `${s.eligible} elegíveis` : 'Nenhuma vaga compatível';
+      return `<p><strong>${escapeHtml(s.board)}</strong> · ${escapeHtml(s.platform)} · ${escapeHtml(state)} · ${escapeHtml(new Date(s.checkedAt).toLocaleString('pt-BR'))}</p>`;
     }).join('');
   }
 
   async function load(event) {
-    event.preventDefault();
+    event?.preventDefault();
     if (operation) return;
     const profile = getProfile();
     if (search && !profile) {
@@ -265,17 +296,17 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       if (search) {
         const found = await searchCatalogs(profile, options, {signal: controller.signal});
         if (!current()) return;
-        searchMatches = rankPostings(found.jobs, {profile, preferences: options, limit: Infinity});
+        searchMatches = rankPostings(found.jobs, {profile, preferences: options, includeReview: true, limit: Infinity});
         searchSummary = found;
         items = searchItems();
-        renderSources(found.sources);
+        reportWatch(found, searchMatches);
         notice = searchNotice();
       } else {
         let read = 0;
         const loaded = await mapLimited(input, 4, async job => {
           controller.signal.throwIfAborted();
           try {
-            if (reason(job)) return job;
+            if (reason(job, matchingRecord(job), false)) return job;
             const posting = await readPosting(job.link, {signal: controller.signal});
             return {...job, ...posting, checkedAt: new Date().toISOString(),
               analysis: profile ? analyzeJobDescription(posting.description, {profile, title: posting.title}) : null};
@@ -355,6 +386,20 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   }
 
   if (search) {
+    control('monitor').addEventListener('change', () => writeWatch({...readWatch(), enabled:control('monitor').checked}));
+    async function monitor() {
+      if (!getUserId() || !getProfile() || !navigator.onLine || operation) return;
+      const check = async () => {
+        const state = readWatch();
+        if (!(state.enabled ?? usesSeniorQaCriteria(getProfile())) || Date.now() - (state.at || 0) < 1800000) return;
+        activate();
+        writeWatch({...state, at:Date.now()});
+        await load();
+      };
+      if (navigator.locks) await navigator.locks.request(monitorKey(), {ifAvailable:true}, lock => lock && check());
+      else await check();
+    }
+    window.setInterval(monitor, 60000);
     const sites = control('tech-sites');
     const qaSites = control('qa-sites');
     for (const {name, url, qa} of techCareerSites) (qa ? qaSites : sites).append(new Option(name, url));
@@ -372,7 +417,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   });
   control('resume')?.addEventListener('click', openResumes);
   control('form')?.addEventListener('change', event => {
-    if (!event.target.matches('input, select')) return;
+    if (!event.target.matches('input, select') || event.target === control('monitor')) return;
     try { localStorage.setItem(preferencesKey(), JSON.stringify(prefs())); } catch { /* Keep controls usable. */ }
     if (search) control('extra-source').hidden = prefs().excludeGupy;
     if (operation) {
@@ -402,6 +447,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     }
     updateActions();
   });
+  results.addEventListener('change', event => { if (event.target.dataset.discoveryField) draw(); });
   results.addEventListener('click', event => {
     const button = event.target.closest('[data-discovery-prepare], [data-discovery-discard]');
     if (!button) return;

@@ -1,14 +1,17 @@
+import {rankResumes, resumeDraft} from './resume-match.js?v=1';
+import {linkedInSkillSource, confirmedSkillSource} from './linkedin-skills.js?v=1';
+import {usesSeniorQaCriteria, evaluateSeniorQa} from './eligibility.js?v=1';
 import {summarizeCompanies} from './job-companies.js?v=43';
 import {normalizeJobRecord, parseJobBackup, restoreJobBackup, uid} from './job-records.js?v=43';
-import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=59';
+import {deleteCloudJob, readCloudJobs, reconcileCloudJobs, saveCloudJob} from './job-sync.js?v=61';
 import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
-import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=34';
-import {canCheckPosting, checkPostingDetail, applyPostingCheck, isClosedUnappliedPosting, postingLabels, postingReasons, reconcilePostingClosure} from './posting-check.js?v=59';
-import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=49';
-import {createJobDiscovery} from './job-discovery-ui.js?v=53';
-import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=49';
-import {recordFromDiscoveredPosting} from './job-posting-record.js?v=1';
+import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=61';
+import {canCheckPosting, checkPostingDetail, applyPostingCheck, isClosedUnappliedPosting, postingLabels, postingReasons, reconcilePostingClosure} from './posting-check.js?v=61';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=61';
+import {createJobDiscovery} from './job-discovery-ui.js?v=61';
+import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=61';
+import {recordFromDiscoveredPosting} from './job-posting-record.js?v=61';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -38,8 +41,8 @@ import {
   mergeMasterProfiles,
   mergeMasterProfilesForResumes,
   reconcileMasterProfileResumes,
-  upsertResumeProfile
-} from './user-profile.js?v=33';
+  upsertResumeProfile, upsertMasterProfileSource
+} from './user-profile.js?v=61';
 import {findLegacyContamination, purgeLegacyLocalState} from './account-isolation.js?v=18';
 
 const OPTIONS = {
@@ -79,6 +82,7 @@ const userStorage = createUserStorage({
 let records = [];
 let outbox = [];
 let analysisDraft = {};
+let postingContext = {};
 let userProfile = null;
 let supabase = null;
 let session = null;
@@ -218,10 +222,12 @@ function suggestResume(description) {
   if (!session) return null;
   const resumes = (authoritativeResumesFor(session.user.id) || []).filter(resume => resume.title && resume.is_ready !== false);
   const language = postingLanguage(description);
-  const sameLanguage = resumes.filter(resume => resume.language_code === language);
-  const resume = sameLanguage.find(item => item.is_primary) || sameLanguage[0]
-    || resumes.find(item => item.is_primary) || resumes[0];
-  return resume ? {label: describeResumeVersion(resume)} : null;
+  const choice = rankResumes(resumes, activeProfile(), description, language)[0];
+  if (!choice) return null;
+  const hits = choice.matches.filter(skill => skill.id !== 'seniority').slice(0, 4).map(skill => skill.label);
+  return {...choice, label: describeResumeVersion(choice.resume), reason: hits.length ?
+    'Evidências no PDF: ' + hits.join(', ') : 'Seleção pelo idioma e versão disponível'};
+
 }
 
 function ensureSelectValue(select, value) {
@@ -449,6 +455,7 @@ function renderRecommendations() {
       <small>${escapeHtml(job.company)}</small>
       <h4>${escapeHtml(job.title)}</h4>
       <p class="report-note">${escapeHtml(fit)} · Publicada em ${escapeHtml(postedLabel)}</p>
+      ${job.eligibility ? `<details><summary>Por que posso aplicar?</summary>${job.eligibility.criteria.map(c => `<p>${escapeHtml(c.label)} · ${escapeHtml(c.evidence)}</p>`).join('')}</details>` : ''}
       <div class="discovery-card-actions">
         <button type="button" class="text-button" data-recommendation-save>Salvar para aplicar</button>
         <button type="button" class="text-button" data-recommendation-prepare>Ver aderência</button>
@@ -1190,6 +1197,7 @@ function persistDiscoveredJobs(jobs, dateApplied) {
     for (const job of jobs) {
       if (isSylisionPosting(job) || existingPosting(job, records) || existingPosting(job, [...updated.values()])) continue;
       if (!job.title?.trim() || !job.company?.trim() || !job.link) continue;
+      if (usesSeniorQaCriteria(profile) && evaluateSeniorQa(job, workMode(job)).state !== 'eligible') continue;
       const id = uid();
       updated.set(id, recordFromDiscoveredPosting(job, {id, profile, today, updatedAt}));
     }
@@ -1298,6 +1306,13 @@ function renderProfileAccess() {
 function renderBaseProfile() {
   const profile = displayProfile(activeProfile());
   if (!profile) return;
+  const linkedin = profile.sources?.find(source => source.id === 'curated:linkedin-skills')?.profile;
+  const entries = linkedin?.linkedInEntries || [];
+  $('#linkedInEvidence').innerHTML = entries.length ? entries.map(entry =>
+    `<p><strong>${escapeHtml(entry.label)}</strong> · ${escapeHtml(entry.references.join(' · ') || 'Declarada no perfil')}</p>`).join('') : '<p>Sem competências do LinkedIn importadas.</p>';
+  const confirmations = profile.sources?.find(s => s.id === 'curated:confirmed-skills')?.profile.confirmations || [];
+  $('#confirmedEvidence').innerHTML = confirmations.map(item => `<p><strong>${escapeHtml(item.name)}</strong> · ${escapeHtml(item.evidence)}</p>`).join('');
+  $('#strictSearchPreset').checked = usesSeniorQaCriteria(profile);
   $('#profileAvatar').textContent = profileInitials(profile.name);
   $('#profileName').textContent = profile.name;
   $('#profileHeadline').textContent = profile.headline;
@@ -1508,7 +1523,10 @@ function openProfileAnalyzer() {
 }
 
 function saveAnalysisDraft() {
+  const link = $('#analysisJobLink').value;
+  if (link !== postingContext.link) postingContext = {};
   analysisDraft = {
+    ...postingContext,
     title: $('#analysisJobTitle').value,
     description: $('#analysisJobDescription').value,
     link: $('#analysisJobLink').value,
@@ -1517,7 +1535,8 @@ function saveAnalysisDraft() {
   userStorage.saveAnalysisDraft(analysisDraft);
 }
 
-function fillAnalysisDraft({title = '', description = '', link = '', company = ''} = {}) {
+function fillAnalysisDraft({title = '', description = '', link = '', company = '', workplace, location, salary, contract} = {}) {
+  postingContext = {link, workplace, location, salary, contract};
   $('#analysisJobTitle').value = title;
   $('#analysisJobDescription').value = description;
   $('#analysisJobLink').value = link;
@@ -1540,7 +1559,7 @@ function refreshAnalysisDuplicate() {
   const message = duplicate ? trackedPostingMessage(duplicate) : '';
   const notice = $('#analysisDuplicateStatus');
   if (notice.textContent !== message) notice.textContent = message;
-  $('#useAnalysisBtn').disabled = Boolean(duplicate);
+  $('#useAnalysisBtn').disabled = Boolean(duplicate || (lastAnalysis && usesSeniorQaCriteria(activeProfile()) && evaluateSeniorQa(analysisDraft, workMode(analysisDraft)).state !== 'eligible'));
   return duplicate;
 }
 
@@ -1563,6 +1582,8 @@ function clearAnalysisImport() {
 
 function invalidateAnalysis() {
   lastAnalysis = null;
+  $('#resumeDraft').value = '';
+  $('#resumeDraftPanel').hidden = true;
   $('#analysisResult').hidden = true;
 }
 
@@ -1707,17 +1728,19 @@ function downloadCoverLetter() {
   $('#coverLetterStatus').textContent = 'Cover letter baixada em formato .txt.';
 }
 
-function exportCoverLetterPdf() {
-  const text = $('#coverLetterText').value.trim();
+function exportCoverLetterPdf() { printDraft($('#coverLetterText').value, 'Carta', $('#coverLetterLanguage').value); }
+
+function printDraft(value, kind, language) {
+  const text = value.trim();
   if (!text) return;
   const popup = window.open('', '_blank');
   if (!popup) {
-    $('#coverLetterStatus').textContent = 'Permita pop-ups para exportar a cover letter em PDF.';
+    showToast('Permita abrir a janela de impressão para exportar o PDF.');
     return;
   }
-  const title = coverLetterFilename(lastAnalysis?.title, $('#coverLetterLanguage').value).replace(/\.txt$/, '');
+  const title = kind + ' - ' + (lastAnalysis?.title || 'Candidatura');
   const formattedText = escapeHtml(text).replace(/\n/g, '<br>');
-  popup.document.write(`<!doctype html><html lang="${$('#coverLetterLanguage').value === 'en' ? 'en' : 'pt-BR'}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+  popup.document.write(`<!doctype html><html lang="${language === 'en' ? 'en' : 'pt-BR'}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
     @page { size: A4; margin: 24mm 22mm; }
     * { box-sizing: border-box; }
     body { margin: 0; color: #17202a; background: #fff; font-family: Arial, Helvetica, sans-serif; font-size: 12pt; line-height: 1.55; }
@@ -1731,7 +1754,7 @@ function exportCoverLetterPdf() {
   };
   if (popup.document.readyState === 'complete') window.setTimeout(print, 150);
   else popup.addEventListener('load', print, {once: true});
-  $('#coverLetterStatus').textContent = 'Documento aberto para impressão. Escolha “Salvar como PDF”.';
+  showToast('Escolha “Salvar como PDF” na janela de impressão.');
 }
 
 function readJobAnalysis() {
@@ -1750,6 +1773,23 @@ function readJobAnalysis() {
   return lastAnalysis;
 }
 
+async function prepareResumeDraft() {
+  const analysis = lastAnalysis;
+  const owner = session?.user.id;
+  if (!owner || !analysis) return;
+  const choice = suggestResume(analysis.description);
+  if (!choice) return;
+  try {
+    const pdf = await resumeService.download(choice.resume);
+    const content = await extractPdfText(pdf);
+    if (session?.user.id !== owner || lastAnalysis !== analysis) return;
+    const draft = resumeDraft(content, choice);
+    $('#resumeDraft').value = draft.text;
+    $('#resumeChanges').textContent = [draft.terms.length ? 'Destaques acrescentados: ' + draft.terms.join(', ') : 'Texto extraído do PDF selecionado.', draft.moved.length ? 'Experiências reposicionadas: ' + draft.moved.join(' · ') : 'Ordem das experiências preservada.'].join(' ');
+    $('#resumeDraftPanel').hidden = false;
+  } catch { if (session?.user.id === owner && lastAnalysis === analysis) showToast('Não foi possível ler o PDF selecionado.'); }
+}
+
 function runFitAnalysis(event) {
   event?.preventDefault();
   const result = readJobAnalysis();
@@ -1761,6 +1801,9 @@ function runFitAnalysis(event) {
   scoreIndicator.style.setProperty('--score', `${result.overallScore ?? 0}%`);
   scoreIndicator.dataset.score = result.overallScore === null ? '' : `${result.overallScore}%`;
   scoreIndicator.setAttribute('aria-label', `Aderência geral de ${scoreIndicator.dataset.score}`);
+  const decision = usesSeniorQaCriteria(activeProfile()) ? evaluateSeniorQa(analysisDraft, workMode(analysisDraft)) : null;
+  $('#analysisCriteria').textContent = decision ? (decision.state === 'eligible' ? 'Para aplicar' : decision.state === 'review' ? 'A confirmar' : 'Fora dos critérios') + ' · ' +
+    decision.criteria.map(c => c.label + ': ' + c.evidence).join(' · ') : '';
   $('#analysisTitle').textContent = result.recommendation.title;
   $('#analysisCoverage').textContent = result.totalRequirementCount
     ? `${result.evaluatedRequirementCount} de ${result.totalRequirementCount} itens comparados (${result.recognizedCoverage}% de cobertura)`
@@ -1769,6 +1812,7 @@ function runFitAnalysis(event) {
     ? `, incluindo ${result.unmappedRequiredCount} ${result.unmappedRequiredCount === 1 ? 'obrigatório' : 'obrigatórios'}` : '';
   const unmapped = result.unmappedRequirementCount
     ? ` ${result.unmappedRequirementCount} ${result.unmappedRequirementCount === 1 ? 'item ficou' : 'itens ficaram'} sem comparação automática${requiredPending}.` : '';
+  refreshAnalysisDuplicate();
   $('#analysisSummary').textContent = `${result.recommendation.text}${unmapped}`;
   $('#analysisUnmapped').hidden = !result.unmappedItems.length;
   $('#analysisUnmapped').open = false;
@@ -1786,6 +1830,11 @@ function runFitAnalysis(event) {
   $('#analysisPartials').innerHTML = analysisItems(result.partials, 'Nenhuma experiência parcial ou recente detectada.');
   $('#analysisGaps').innerHTML = analysisItems(result.gaps, 'Nenhuma lacuna explícita foi detectada no texto.');
   if (!$('#coverLetterName').value) $('#coverLetterName').value = activeProfile().name || session?.user?.user_metadata?.full_name || '';
+  const choice = suggestResume(result.description);
+  $('#resumeChoice').textContent = choice ? choice.label + ' · ' + choice.reason : 'Nenhum PDF disponível.';
+  $('#prepareResumeDraft').disabled = !choice;
+  $('#resumeDraftPanel').hidden = true;
+  $('#resumeDraft').value = '';
   $('#coverLetterPanel').hidden = false;
   $('#coverLetterEditor').hidden = true;
   $('#coverLetterText').value = '';
@@ -1813,6 +1862,7 @@ function useAnalysisInNewJob() {
     return;
   }
   if (!readJobAnalysis()) return;
+  if (usesSeniorQaCriteria(activeProfile()) && evaluateSeniorQa(analysisDraft, workMode(analysisDraft)).state !== 'eligible') return;
   profileDialog.close();
   openJobForm({
     ...savedJobFormDefaults(),
@@ -2718,6 +2768,38 @@ function setupEvents() {
   });
   $('#undoJobImportBtn').addEventListener('click', undoAnalysisImport);
   $('#useAnalysisBtn').addEventListener('click', useAnalysisInNewJob);
+  $('#prepareResumeDraft').addEventListener('click', prepareResumeDraft);
+  $('#exportResumeDraft').addEventListener('click', () => printDraft($('#resumeDraft').value, 'CV', suggestResume(lastAnalysis?.description || '')?.resume.language_code));
+  $('#skillConfirmation').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.target;
+    const owner = session?.user.id;
+    const fields = new FormData(form);
+    try {
+      await queueProfileWrite(async () => {
+        if (!owner || session?.user.id !== owner) return;
+        const source = confirmedSkillSource(userProfile, {name:fields.get('skill'), level:fields.get('level'), evidence:fields.get('evidence')});
+        await persistMasterProfile(upsertMasterProfileSource(userProfile,source),owner);
+        if (session?.user.id === owner) form.reset();
+      });
+    } catch { showToast('Não foi possível salvar a competência.'); }
+  });
+  $('#linkedInImport').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    const owner = session?.user.id;
+    const strict = $('#strictSearchPreset').checked;
+    event.target.value = '';
+    if (!owner || !file) return;
+    try {
+      if (file.size > 1048576) throw Error();
+      const source = linkedInSkillSource(JSON.parse(await file.text()), {seniorQa: strict});
+      await queueProfileWrite(async () => {
+        if (session?.user.id !== owner) return;
+        await persistMasterProfile(upsertMasterProfileSource(userProfile, source), owner);
+        $('#linkedInImportStatus').textContent = source.profile.linkedInEntries.length + ' competências salvas.';
+      });
+    } catch { if (session?.user.id === owner) $('#linkedInImportStatus').textContent = 'Importação falhou. Confira o arquivo de competências.'; }
+  });
   $('#generateCoverLetterBtn').addEventListener('click', generateCoverLetter);
   $('#copyCoverLetterBtn').addEventListener('click', () => void copyCoverLetter());
   $('#downloadCoverLetterBtn').addEventListener('click', downloadCoverLetter);
@@ -2842,7 +2924,7 @@ async function init() {
       persist: persistDiscoveredJobs,
       discard: discardPendingJob,
       prepare: prepareDiscoveredJob,
-      suggestResume, openResumes: openResumeLibrary, escapeHtml, formatDate
+      suggestResume, announce: showToast, openResumes: openResumeLibrary, escapeHtml, formatDate
     });
   }
   resumeService = createResumeService({getClient: () => supabase});

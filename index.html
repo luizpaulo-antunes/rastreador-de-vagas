@@ -160,6 +160,7 @@
                 <label class="discovery-check"><input type="checkbox" data-job-remote checked> Somente remoto</label>
                 <label class="discovery-check"><input type="checkbox" data-job-exclude-gupy checked> Excluir Gupy</label>
               </div>
+              <label class="discovery-check"><input type="checkbox" data-job-monitor> Monitorar empresas a cada 30 minutos enquanto o rastreador estiver aberto</label>
               <button class="primary-button" data-job-run type="submit">Buscar pelo currículo</button>
               <button class="secondary-button" data-job-resume type="button" hidden>Abrir Currículos</button>
             </form>
@@ -669,6 +670,20 @@
         <div><h3 id="profileName"></h3><p id="profileHeadline"></p></div>
       </section>
       <div class="profile-facts" id="profileFacts" data-profile-content hidden></div>
+      <details class="analysis-list-card" data-profile-content hidden>
+        <summary>Competências do LinkedIn e experiências vinculadas</summary>
+        <div id="linkedInEvidence"></div>
+        <label><input type="checkbox" id="strictSearchPreset"> Aplicar os critérios de QA sênior, remoto no Brasil e R$ 10–13 mil à importação deste perfil</label>
+        <label>Atualizar competências com arquivo JSON<input id="linkedInImport" type="file" accept=".json,application/json"></label>
+        <p id="linkedInImportStatus" role="status"></p>
+        <form id="skillConfirmation">
+          <label>Competência<input name="skill" maxlength="120" required></label>
+          <label>Tipo de experiência<select name="level"><option value="working">Uso profissional</option><option value="exposure">Em estudo</option></select></label>
+          <label>Onde ou como usou<input name="evidence" maxlength="300" required></label>
+          <button type="submit" class="secondary-button">Salvar confirmação</button>
+        </form>
+        <div id="confirmedEvidence"></div>
+      </details>
 
       <form id="fitAnalysisForm" class="analysis-form" data-profile-content hidden>
         <div class="section-heading compact-heading">
@@ -697,7 +712,7 @@
       <section id="analysisResult" class="analysis-result" data-profile-content aria-live="polite" hidden>
         <div class="analysis-score-card" id="analysisScoreCard">
           <div class="analysis-score" id="analysisScore" role="img" hidden></div>
-          <div><h3 id="analysisTitle"></h3><p id="analysisCoverage" class="analysis-coverage"></p><p id="analysisSummary"></p></div>
+          <div><h3 id="analysisTitle"></h3><p id="analysisCoverage" class="analysis-coverage"></p><p id="analysisSummary"></p><p id="analysisCriteria"></p></div>
         </div>
         <details class="analysis-list-card" id="analysisUnmapped" hidden>
           <summary>Ver itens sem comparação automática</summary>
@@ -712,6 +727,12 @@
           <section class="analysis-list-card"><h3>Parcial / recente</h3><div id="analysisPartials"></div></section>
           <section class="analysis-list-card"><h3>Lacunas reais</h3><div id="analysisGaps"></div></section>
         </div>
+        <section class="analysis-list-card">
+          <h3>Currículo para esta vaga</h3><p id="resumeChoice"></p>
+          <button type="button" class="secondary-button" id="prepareResumeDraft">Preparar rascunho a partir do PDF</button>
+          <div id="resumeDraftPanel" hidden><p id="resumeChanges"></p><label>Currículo editável<textarea rows="16" id="resumeDraft"></textarea></label>
+          <button type="button" class="secondary-button" id="exportResumeDraft">Exportar PDF</button></div>
+        </section>
         <section class="cover-letter-panel" id="coverLetterPanel" aria-labelledby="coverLetterTitle" hidden>
           <div class="cover-letter-heading">
             <div><p class="eyebrow">CANDIDATURA</p><h3 id="coverLetterTitle">Criar cover letter</h3></div>
@@ -848,6 +869,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=60"></script>
+  <script type="module" src="app.js?v=61"></script>
 </body>
 </html>

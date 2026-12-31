@@ -1,5 +1,6 @@
+import {evaluateSeniorQa, usesSeniorQaCriteria} from './eligibility.js?v=1';
 import {analyzeJobDescription} from './profile-data.js?v=33';
-import {normalizeJobLink} from './job-import.js?v=34';
+import {normalizeJobLink} from './job-import.js?v=61';
 import {addDays, localToday} from './job-dates.js?v=23';
 
 const DAY = 86_400_000;
@@ -209,8 +210,9 @@ export function googleJobSearch(profile, preferences, today = localToday(), site
   return 'https://www.google.com/search?' + new URLSearchParams({q: parts.join(' ')});
 }
 
-export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, records = [], now = Date.now(), limit = 10} = {}) {
+export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, records = [], now = Date.now(), limit = 10, includeReview = false} = {}) {
   const {matchesTitle} = roleSearch(profile, preferences.keywords || '');
+  const strict = usesSeniorQaCriteria(profile);
   const cutoff = now - preferences.maxAge * DAY;
   const identities = new Map();
   const keys = new Set();
@@ -220,9 +222,9 @@ export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, reco
     const expiry = Date.parse(job.expiresAt);
     const identity = jobIdentity(job);
     if (!job.title || !job.company || !job.description || isSylisionPosting(job) || !postingKey(job.link)
-      || !matchesTitle(job.title) || !isBrazilEligible(job) || isClosedPosting(job)
+      || !matchesTitle(job.title) || (!strict && !isBrazilEligible(job)) || isClosedPosting(job)
       || /\b(banco de talentos|banco de curriculos|talent pool|talent community|future roles|future opportunities|candidatura espontanea)\b/.test(normalizeSearchText(job.title))
-      || (preferences.remoteOnly && workMode(job) !== 'remote')
+      || (preferences.remoteOnly && !strict && workMode(job) !== 'remote')
       || (preferences.excludeGupy && (postingPlatform(job.link) === 'Gupy' || job.applicationDestinationUnknown))
       || !Number.isFinite(age) || age < cutoff || age > now || (Number.isFinite(expiry) && expiry <= now)
       || alreadySaved(job)) return false;
@@ -235,12 +237,15 @@ export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, reco
   });
   return candidates.map(job => ({
     ...job,
+    eligibility: strict ? evaluateSeniorQa(job, workMode(job)) : null,
     analysis: analyzeJobDescription(job.description, {profile, title: job.title})
-  })).filter(job => job.analysis.matches.length + job.analysis.partials.length > 0)
+  })).filter(job => !job.eligibility || job.eligibility.state === 'eligible' || (includeReview && job.eligibility.state === 'review'))
+    .filter(job => job.analysis.matches.length + job.analysis.partials.length > 0)
     .sort((a, b) => {
       const x = a.analysis;
       const y = b.analysis;
-      return (y.overallScore ?? -1) - (x.overallScore ?? -1)
+      return Number(a.eligibility?.state === 'review') - Number(b.eligibility?.state === 'review')
+        || (y.overallScore ?? -1) - (x.overallScore ?? -1)
         || x.requiredGapCount - y.requiredGapCount
         || y.matches.length - x.matches.length
         || y.recognizedCoverage - x.recognizedCoverage

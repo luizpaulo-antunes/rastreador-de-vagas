@@ -329,7 +329,8 @@ function mergedSkill(skillId, sources) {
     .filter(Boolean);
   const strongest = candidates.reduce(strongerSkill, null);
   if (!strongest) return null;
-  const evidence = [...new Set(candidates
+  const evidenceSources = [...sources.filter(s => s.kind === 'curated'), ...sources.filter(s => s.kind !== 'curated')];
+  const evidence = [...new Set(evidenceSources.map(source => source.profile.skillCatalog.find(skill => skill.id === skillId)).filter(Boolean)
     .filter(candidate => (PROFILE_LEVEL_RANK[candidate.level] ?? 0) > 0)
     .map(candidate => String(candidate.evidence || '').trim())
     .filter(Boolean))]
@@ -337,6 +338,7 @@ function mergedSkill(skillId, sources) {
     .join(' | ');
   return {
     ...strongest,
+    aliases: [...new Set(candidates.flatMap(skill => skill.aliases || []))],
     ...(evidence ? {evidence} : {}),
   };
 }
@@ -367,9 +369,15 @@ export function buildMasterProfile(rawSources, options = {}) {
   const sources = (Array.isArray(rawSources) ? rawSources : []).map(sourceProfileEntry).filter(Boolean);
   if (!sources.length) return null;
   const taxonomy = Array.isArray(options.skillCatalog) ? options.skillCatalog : SKILL_CATALOG;
-  const skillCatalog = taxonomy.map(skill => mergedSkill(skill.id, sources) || personalizedSkill(skill, null));
+  const allSkills = new Map(taxonomy.map(skill => [skill.id, skill]));
+  for (const source of sources.filter(item => item.kind === 'curated')) {
+    for (const skill of source.profile.skillCatalog) {
+      if (!allSkills.has(skill.id)) allSkills.set(skill.id, skill);
+    }
+  }
+  const skillCatalog = [...allSkills.values()].map(skill => mergedSkill(skill.id, sources) || personalizedSkill(skill, null));
   const detectedSkillCount = skillCatalog.filter(skill => skill.level !== 'gap').length;
-  const presentationSource = sources.find(source => source.kind === 'curated')?.profile
+  const presentationSource = sources.find(source => source.kind === 'curated' && source.profile.name)?.profile
     || sources.map(source => source.profile).find(profile => profile.name)
     || {};
   return {

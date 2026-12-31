@@ -1,5 +1,5 @@
-import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=49';
-import {importJobFromLink} from './job-import.js?v=34';
+import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=61';
+import {importJobFromLink} from './job-import.js?v=61';
 
 const INHIRE_API = 'https://api.inhire.app/job-posts/public/pages';
 const INHIRE_BOARDS = [
@@ -236,20 +236,32 @@ export async function searchCatalogs(profile, preferences, {signal} = {}) {
     return source.load();
   });
   signal?.throwIfAborted();
-  const succeeded = catalogs.filter(result => result.value).map(result => result.value);
-  const lookups = succeeded.flatMap(result => result.details || (result.inhire || []).map(
-    ({tenant, id}) => () => inhireDetail(tenant, id, signal)
-  )).slice(0, 150);
-  const details = await mapLimited(lookups, 8, load => {
-    signal?.throwIfAborted();
-    return load();
-  });
+  const statuses = sources.map(({platform, board}, i) => ({
+    key: platform + '/' + board, platform, board, available: Boolean(catalogs[i].value),
+    incomplete: 0, checkedAt: new Date().toISOString()
+  }));
+  const jobs = [];
+  const lookups = [];
+  for (const [i, {value}] of catalogs.entries()) {
+    if (!value) continue;
+    const status = statuses[i];
+    const annotate = job => ({...job, catalogKey: status.key});
+    jobs.push(...(value.jobs || []).map(annotate));
+    const loaders = value.details || (value.inhire || []).map(({tenant, id}) => () => inhireDetail(tenant, id, signal));
+    for (const load of loaders) {
+      if (lookups.length >= 150) { status.incomplete++; continue; }
+      lookups.push({load, status, annotate});
+    }
+  }
+  const details = await mapLimited(lookups, 8, ({load}) => load());
   signal?.throwIfAborted();
+  details.forEach(({value}, i) => {
+    if (value) jobs.push(lookups[i].annotate(value));
+    else lookups[i].status.incomplete++;
+  });
   return {
-    jobs: [...succeeded.flatMap(result => result.jobs || []), ...details.flatMap(result => result.value ? [result.value] : [])],
-    succeeded: succeeded.length,
-    failed: sources.length - succeeded.length,
-    incomplete: details.filter(result => result.error).length,
-    sources: sources.map(({platform, board}, index) => ({platform, board, available: Boolean(catalogs[index].value)}))
+    jobs, sources: statuses, succeeded: statuses.filter(s => s.available).length,
+    failed: statuses.filter(s => !s.available).length,
+    incomplete: statuses.reduce((sum,s) => sum + s.incomplete, 0)
   };
 }

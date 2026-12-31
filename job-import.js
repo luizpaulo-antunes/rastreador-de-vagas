@@ -114,6 +114,13 @@ export function selectJobPosting(scripts, link) {
   return matches[0];
 }
 
+function structuredSalary(salary) {
+  if (!salary) return '';
+  const value = salary.value || salary;
+  const amount = [value.minValue, value.maxValue].filter(v => v != null).join('–') || value.value || (typeof value === 'number' ? value : '');
+  return amount ? [salary.currency, amount, value.unitText].filter(Boolean).join(' ') : '';
+}
+
 function structuredJob(data, link) {
   if (!data?.html || typeof document === 'undefined') return null;
   const scripts = htmlFragment(data.html).querySelectorAll('script[type="application/ld+json" i]');
@@ -127,6 +134,8 @@ function structuredJob(data, link) {
   return {
     title: postingText(job.title), company: postingText(job.hiringOrganization?.name || job.hiringOrganization),
     description: parts.join('\n\n').trim(),
+    location: [].concat(job.applicantLocationRequirements || []).map(place => place.name || place.address?.addressCountry).filter(Boolean).join(' · '),
+    salary: structuredSalary(job.baseSalary),
     workplace: job.jobLocationType === 'TELECOMMUTE' ? 'remote' : '',
     postedAt: typeof job.datePosted === 'string' ? job.datePosted : '',
     expiresAt: typeof job.validThrough === 'string' ? job.validThrough : '',
@@ -180,7 +189,7 @@ export async function importJobFromLink(value, {fetchPage = fetch, signal} = {})
       title: (posting?.title || title).slice(0, 180), description: description.slice(0, MAX_DESCRIPTION_LENGTH),
       company: (posting?.company || company).slice(0, 120), link,
       ...(closed ? {closed} : {}),
-      ...Object.fromEntries(['workplace', 'postedAt', 'expiresAt', 'contract'].filter(key => posting?.[key]).map(key => [key, posting[key]]))
+      ...Object.fromEntries(['workplace', 'postedAt', 'expiresAt', 'contract', 'salary', 'location'].filter(key => posting?.[key]).map(key => [key, posting[key]]))
     };
   } catch (error) {
     if (signal?.aborted || [UNREADABLE_LINK, READER_RATE_LIMIT, MULTIPLE_POSTINGS].includes(error.message)) throw error;
