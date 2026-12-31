@@ -1,6 +1,6 @@
 import {validDate} from './job-dates.js?v=23';
-import {applicationRecords} from './job-metrics.js?v=52';
-import {processEvents, resultFacts} from './job-results.js?v=52';
+import {applicationRecords} from './job-metrics.js?v=63';
+import {processEvents, resultFacts} from './job-results.js?v=63';
 
 function searchText(value) {
   return value.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');

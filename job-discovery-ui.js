@@ -4,9 +4,9 @@ import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosti
 import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=62';
 import {normalizeJobLink} from './job-import.js?v=61';
 import {localToday, validDate} from './job-dates.js?v=23';
-import {isPreparingStatus, isApplication} from './job-metrics.js?v=52';
+import {isPreparingStatus, isApplication} from './job-metrics.js?v=63';
 
-export function createJobDiscovery({root, mode, getUserId, getProfile, getRecords, persist, discard, prepare, suggestResume, openResumes, announce, escapeHtml, formatDate}) {
+export function createJobDiscovery({root, mode, getUserId, getProfile, getRecords, persist, enqueueReview, discard, prepare, suggestResume, openResumes, announce, escapeHtml, formatDate}) {
   const control = part => root.querySelector(`[data-job-${part}]`);
   const search = mode === 'search';
   const applied = mode === 'applied';
@@ -82,7 +82,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   function currentItems() {
     const selected = new Set(items.filter(job => job.selected).map(job => job.id));
     return getRecords().filter(record => isPreparingStatus(record.status)
-      && record.status !== 'Descartada' && !isApplication(record))
+      && !['Descartada', 'A confirmar'].includes(record.status) && !isApplication(record))
       .map(record => ({
         id: record.id, company: record.company, title: record.role, recordStatus: record.status,
         link: record.jobLink, platform: record.postingPlatform || postingPlatform(record.jobLink),
@@ -119,11 +119,11 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     const {succeeded, failed, incomplete} = searchSummary;
     if (!succeeded) return 'As fontes estão indisponíveis. Tente buscar novamente.';
     const eligible = items.filter(job => !reason(job)).length;
-    const pending = items.length - eligible;
-    const text = items.length
+    const pending = items.length - eligible + (searchSummary.queued || 0);
+    const text = items.length || pending
       ? `${eligible} para aplicar · ${pending} a confirmar. ${succeeded} ${succeeded === 1 ? 'catálogo consultado' : 'catálogos consultados'}.`
       : 'Nenhuma vaga nova corresponde a estes filtros. Você pode ampliar o período ou ajustar os termos.';
-    return failed || incomplete ? text + ' Algumas fontes ou descrições ficaram indisponíveis.' : text;
+    return text + (failed || incomplete ? ' Algumas fontes ou descrições ficaram indisponíveis.' : '');
   }
 
   function refresh() {
@@ -214,6 +214,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     if (applied && !items.length) {
       results.innerHTML = '<div class="empty-inline opportunity-empty"><p>Nenhuma vaga aguardando candidatura.</p><a class="text-button" href="#importar">Importar vagas</a></div>';
     }
+    control('review-link').hidden = applied || !getRecords().some(record => record.status === 'A confirmar');
     updateActions();
     status.textContent = notice;
   }
@@ -298,8 +299,11 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       if (search) {
         const found = await searchCatalogs(profile, options, {signal: controller.signal});
         if (!current()) return;
-        searchMatches = rankPostings(found.jobs, {profile, preferences: options, includeReview: true, limit: Infinity});
-        searchSummary = found;
+        const ranked = rankPostings(found.jobs, {profile, preferences: options, includeReview: true, limit: Infinity});
+        const added = await enqueueReview(ranked.filter(job => !reason(job, matchingRecord(job), false)), current);
+        if (!current()) return;
+        searchMatches = ranked;
+        searchSummary = {...found, queued: added};
         items = searchItems();
         reportWatch(found, searchMatches);
         notice = searchNotice();
@@ -320,9 +324,12 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
         });
         if (!current()) return;
         items = loaded.flatMap(result => result.value ? [result.value] : []);
+        const added = await enqueueReview(items.filter(job => !reason(job, matchingRecord(job), false)), current);
+        if (!current()) return;
         const available = items.filter(job => !reason(job)).length;
         const needReview = items.filter(job => job.error && !reason(job)).length;
         notice = `${items.length} ${items.length === 1 ? 'link revisado' : 'links revisados'} · ${available} ${available === 1 ? 'disponível' : 'disponíveis'} para salvar.`;
+        if (added) notice += ' Adicionadas a A confirmar: ' + added + '.';
         if (needReview) notice += ` ${needReview} ${needReview === 1 ? 'anúncio precisa' : 'anúncios precisam'} de preenchimento manual.`;
       }
     } catch {
@@ -453,10 +460,17 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
     updateActions();
   });
   results.addEventListener('change', event => { if (event.target.dataset.discoveryField) draw(); });
-  results.addEventListener('click', event => {
-    const button = event.target.closest('[data-discovery-prepare], [data-discovery-discard]');
+  results.addEventListener('click', async event => {
+    const button = event.target.closest('[data-discovery-prepare], [data-discovery-discard], [data-discovery-review]');
     if (!button) return;
     const job = items[button.closest('[data-discovery-index]').dataset.discoveryIndex];
+    if (button.hasAttribute('data-discovery-review')) {
+      if (reason(job, matchingRecord(job), false)) return;
+      const owner = getUserId();
+      await enqueueReview([job], () => getUserId() === owner);
+      if (getUserId() === owner) draw();
+      return;
+    }
     if (applied && button.hasAttribute('data-discovery-discard')) {
       if (!discard(job.id)) return;
       notice = 'Vaga descartada. Você pode reabri-la em Vagas por etapa.';

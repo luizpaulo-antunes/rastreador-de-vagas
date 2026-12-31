@@ -3,7 +3,7 @@ import {validDate} from './job-dates.js?v=23';
 import {isLinkedInJobLink} from './job-import.js?v=61';
 import {postingPlatform, workMode} from './job-discovery.js?v=61';
 import {emailFromJobDescription} from './job-email.js?v=33';
-import {savedJobFormDefaults} from './job-metrics.js?v=52';
+import {savedJobFormDefaults} from './job-metrics.js?v=63';
 import {analyzeJobDescription} from './profile-data.js?v=33';
 
 export function fitScoreFromJob(job, profile) {

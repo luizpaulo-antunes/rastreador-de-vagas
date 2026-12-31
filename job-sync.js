@@ -1,5 +1,5 @@
-import {applyPostingCheck, canCheckPosting, reconcilePostingClosure} from './posting-check.js?v=61';
-import {mergeProcessHistory} from './job-results.js?v=52';
+import {applyPostingCheck, canCheckPosting, reconcilePostingClosure} from './posting-check.js?v=63';
+import {mergeProcessHistory} from './job-results.js?v=63';
 
 // A deleted row retains only its identity. Even an offline edit queued before
 // deletion can then distinguish this ID from a job that has never been saved.
@@ -17,7 +17,10 @@ export async function saveCloudJob(client, mutation, userId, isCurrent) {
       .eq('user_id', userId).eq('id', record.id).maybeSingle();
     if (readError || !isCurrent()) return {error: readError || new Error('Account changed')};
     if (current?.payload?.deleted === true && !mutation.restore) return {deleted: true};
-    let payload = mergeProcessHistory(record, current?.payload);
+    if (mutation.reviewDiscoveryOnly && current?.payload) return {payload: current.payload};
+    let payload = mutation.reviewReplyOnly && current?.payload
+      ? mergeProcessHistory(current.payload, record)
+      : mergeProcessHistory(record, current?.payload);
     if (mutation.postingCheckOnly && current?.payload) {
       const latest = current.payload;
       const check = record.postingCheck;
@@ -81,7 +84,7 @@ export function reconcileCloudJobs(localRecords, cloudRows, outbox) {
   }
   // Only explicit offline writes can introduce a job missing from the server.
   for (const mutation of pending.values()) {
-    if (mutation.op === 'upsert' && mutation.record) records.set(mutation.id, mutation.record);
+    if (mutation.op === 'upsert' && mutation.record) records.set(mutation.id, mergeProcessHistory(mutation.record, records.get(mutation.id)));
   }
   return {records: [...records.values()], repairs};
 }

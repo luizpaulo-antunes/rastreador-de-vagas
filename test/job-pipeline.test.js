@@ -12,13 +12,14 @@ const TODAY = '2026-12-02';
 const STATUS_EXPECTATIONS = new Map([
   ['process', ['Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final', 'Oferta recebida']],
   ['waiting', ['Aplicada', 'Confirmação recebida', 'Sem resposta']],
+  ['review', ['A confirmar']],
   ['prepare', ['Vaga salva', 'Avaliando', 'Para aplicar']],
   ['closed', ['Contratada', 'Rejeitada', 'Retirada', 'Descartada']]
 ]);
 
 test('PIPELINE_GROUPS define uma ordem estável e metadados para todas as seções', () => {
   assert.deepEqual(PIPELINE_GROUPS.map(group => group.id), [
-    'attention', 'process', 'waiting', 'prepare', 'closed', 'other'
+    'attention', 'process', 'waiting', 'review', 'prepare', 'closed', 'other'
   ]);
   for (const group of PIPELINE_GROUPS) {
     assert.equal(typeof group.title, 'string');

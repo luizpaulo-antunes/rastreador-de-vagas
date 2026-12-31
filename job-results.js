@@ -1,5 +1,6 @@
 import {addDays, validDate} from './job-dates.js?v=23';
-import {isApplication} from './job-metrics.js?v=52';
+import {mergeReviewHistory} from './job-review.js?v=63';
+import {isApplication} from './job-metrics.js?v=63';
 
 export const INTERVIEW_STAGES = ['Entrevista RH', 'Entrevista técnica', 'Entrevista final'];
 export const PROCESS_STAGES = ['Triagem', ...INTERVIEW_STAGES.slice(0, 2), 'Desafio técnico', 'Entrevista final', 'Oferta recebida'];
@@ -137,6 +138,7 @@ export function recordProcessEvent(record, draft, {today, id, timestamp}) {
 /* Retain returns entered on two devices even when other fields use last-write-wins. */
 export function mergeProcessHistory(record, previous) {
   if (!previous) return record;
+  record = mergeReviewHistory(record, previous);
   const incoming = processEvents(record);
   const byId = new Map(incoming.map(event => [event.id, event]));
   let changed = false;

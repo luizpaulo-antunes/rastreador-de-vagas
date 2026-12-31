@@ -1,7 +1,7 @@
 import {normalizeJobLink, selectJobPosting} from './job-import.js?v=61';
-import {hasApplicationStatus, isApplication} from './job-metrics.js?v=52';
+import {hasApplicationStatus, isApplication} from './job-metrics.js?v=63';
 import {validDate} from './job-dates.js?v=23';
-import {processEvents} from './job-results.js?v=52';
+import {processEvents} from './job-results.js?v=63';
 
 export const postingLabels = {open: 'Inscrições abertas', closed: 'Inscrições encerradas', unknown: 'Não foi possível confirmar'};
 export const postingReasons = {
@@ -18,7 +18,7 @@ function hasSubmission(record) {
 }
 
 export function canCheckPosting(record) {
-  return ['Vaga salva', 'Avaliando', 'Para aplicar'].includes(record?.status) && !hasSubmission(record);
+  return ['Vaga salva', 'Avaliando', 'A confirmar', 'Para aplicar'].includes(record?.status) && !hasSubmission(record);
 }
 
 export function isClosedUnappliedPosting(record) {

@@ -22,7 +22,7 @@ export function hasApplicationStatus(status) {
 }
 
 export function isPreparingStatus(status) {
-  return ['Vaga salva', 'Avaliando', 'Para aplicar', 'Descartada'].includes(status);
+  return ['Vaga salva', 'Avaliando', 'A confirmar', 'Para aplicar', 'Descartada'].includes(status);
 }
 
 export function isApplication(record) {

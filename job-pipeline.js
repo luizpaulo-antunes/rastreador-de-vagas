@@ -1,5 +1,5 @@
-import {isProcessClosed} from './job-results.js?v=52';
-import {isPreparingStatus, isApplication} from './job-metrics.js?v=52';
+import {isProcessClosed} from './job-results.js?v=63';
+import {isPreparingStatus, isApplication} from './job-metrics.js?v=63';
 import {dayDiff, localToday, validDate} from './job-dates.js?v=23';
 
 export const PIPELINE_GROUPS = Object.freeze([
@@ -21,6 +21,7 @@ export const PIPELINE_GROUPS = Object.freeze([
     description: 'Candidaturas enviadas que ainda dependem de uma resposta.',
     tone: 'accent'
   }),
+  Object.freeze({id: 'review', title: 'A confirmar', description: 'Vagas com critérios pendentes de confirmação.', tone: 'warning'}),
   Object.freeze({
     id: 'prepare',
     title: 'Para preparar',
@@ -42,6 +43,7 @@ export const PIPELINE_GROUPS = Object.freeze([
 ]);
 
 const STATUS_GROUPS = new Map([
+  ['a confirmar', 'review'],
   ...['Triagem', 'Entrevista RH', 'Entrevista técnica', 'Desafio técnico', 'Entrevista final', 'Oferta recebida']
     .map(status => [normalizeText(status), 'process']),
   ...['Aplicada', 'Confirmação recebida', 'Sem resposta']

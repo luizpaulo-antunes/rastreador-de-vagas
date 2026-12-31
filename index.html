@@ -241,7 +241,7 @@
         </section>
       </section>
 
-      <section class="app-page pipeline-page" data-page="pipeline applied followups" aria-labelledby="pipelineTitle" hidden>
+      <section class="app-page pipeline-page" data-page="pipeline review applied followups" aria-labelledby="pipelineTitle" hidden>
         <header class="dashboard-hero">
           <div class="dashboard-hero-copy">
             <p class="eyebrow">Pipeline</p>
@@ -255,6 +255,7 @@
         </header>
         <nav class="workflow-nav" aria-label="Acompanhamento de candidaturas">
           <a href="#candidaturas" data-workflow-view="pipeline">Por etapa</a>
+          <a href="#a-confirmar" data-workflow-view="review">A confirmar</a>
           <a href="#registrar-envios" data-workflow-view="applied">Marcar envios</a>
           <a href="#follow-ups" data-workflow-view="followups">Follow-ups</a>
         </nav>
@@ -292,6 +293,10 @@
           </section>
         </div>
 
+        <section class="dashboard-panel dashboard-panel-span" data-page="review" aria-labelledby="reviewQueueTitle" hidden>
+          <h3 id="reviewQueueTitle">A confirmar</h3>
+          <div id="reviewQueue" class="dashboard-feed"></div>
+        </section>
         <section id="appliedPage" class="dashboard-panel dashboard-panel-span applied-panel" data-page="applied" aria-label="Registrar envios" hidden>
           <p class="dashboard-panel-lead">Marque o envio das vagas em <strong>Para preparar</strong>. O follow-up é agendado automaticamente.</p>
           <div data-job-output></div>
@@ -431,9 +436,33 @@
         </div>
       </div>
       <div class="discovery-results opportunity-grid" data-job-results></div>
+      <a class="text-button" href="#a-confirmar" data-job-review-link hidden>Abrir fila A confirmar</a>
     </div>
   </template>
 
+  <dialog id="reviewDialog" class="sheet-dialog" aria-labelledby="reviewTitle">
+    <form id="reviewForm" method="dialog">
+      <header class="dialog-header">
+        <button type="button" class="icon-button" id="closeReview" aria-label="Fechar confirmação">×</button>
+        <h2 id="reviewTitle">Confirmar critérios</h2>
+      </header>
+      <div class="dialog-body">
+        <p id="reviewJobName"></p>
+        <div id="reviewCriteria"></div>
+        <fieldset id="reviewReply">
+          <legend>Resposta da empresa ou recrutadora</legend>
+          <div class="form-grid">
+            <label>Data da resposta<input type="date" id="reviewDate" required></label>
+            <label>Fonte<input id="reviewSource" placeholder="Ex.: e-mail da recrutadora" maxlength="240" required></label>
+            <label class="span-2">Resposta recebida<textarea id="reviewResponse" rows="3" maxlength="2000" required></textarea></label>
+          </div>
+          <p role="alert" id="reviewError" class="form-error" hidden></p>
+          <button type="submit" class="primary-button">Salvar resposta</button>
+        </fieldset>
+        <section><h3>Histórico de confirmações</h3><ol id="reviewHistory" class="history-list"></ol></section>
+      </div>
+    </form>
+  </dialog>
   <dialog id="jobDialog" class="sheet-dialog" aria-labelledby="jobDialogTitle">
     <form id="jobForm" method="dialog">
       <header class="dialog-header">
@@ -455,6 +484,7 @@
               <p id="manualPostingStatus" class="report-note" role="status"></p>
               <details id="manualPostingHistory" hidden><summary>Histórico do anúncio</summary><ul></ul></details>
             </div>
+            <button type="button" class="secondary-button span-2" id="openJobReview" hidden>Ver confirmações da vaga</button>
             <label>Data encontrada<input id="dateFound" name="dateFound" type="date"></label>
             <label>Prioridade<select id="priority" name="priority"></select></label>
             <label>Origem<select id="source" name="source"></select></label>
@@ -871,6 +901,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=62"></script>
+  <script type="module" src="app.js?v=63"></script>
 </body>
 </html>
