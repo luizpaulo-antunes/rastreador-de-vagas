@@ -1,4 +1,4 @@
-import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=64';
+import {normalizeSearchText, roleSearch, workMode} from './job-discovery.js?v=65';
 import {importJobFromLink, normalizeJobLink} from './job-import.js?v=64';
 
 const INHIRE_API = 'https://api.inhire.app/job-posts/public/pages';
@@ -8,11 +8,16 @@ const INHIRE_BOARDS = [
   'i4pro', 'venturus', 'brq', 'objective',
 ];
 const GREENHOUSE_BOARDS = ['arenaim', 'capco', 'caylent', 'clara', 'encora10', 'lifted', 'thrivecart',
-  'coderoad', 'airbnb', 'vtex', 'gympass', 'brex', 'quintoandar', 'sumup', 'c6bank', 'canonical', 'stripe'];
+  'coderoad', 'airbnb', 'vtex', 'gympass', 'brex', 'quintoandar', 'sumup', 'c6bank', 'canonical', 'stripe',
+  'mobiauto', 'stone', 'ebanx', 'wildlifestudios'];
 const ASHBY_BOARDS = ['truelogic', 'dualentry', 'puzzle-consulting-services', 'tessera-labs'];
-const LEVER_BOARDS = ['ciandt'];
+const LEVER_BOARDS = ['ciandt', 'oowlish', 'fanatee', 'loadsmart'];
 const QUICKIN_API = 'https://api.quickin.io/public';
 const QUICKIN_BOARDS = [
+  {slug: 'avanttibr', name: 'Avantti', id: '6862f4bd43a73700127359bd'},
+  {slug: 'beltis', name: 'Beltis', id: '60b64e1c7f297b0019841901'},
+  {slug: 'addvisor', name: 'Addvisor', id: '6089b061cf317900194618c4'},
+  {slug: 'globalti', name: 'Global TI', id: '692a0e88fa9dcb00134dc379'},
   {slug: 'cadmus', name: 'Cadmus', id: '658586df08e05a00131d734d'},
   {slug: 'domvsit', name: 'DOMVS iT', id: '68cb009a84bae80013dbca01'},
   {slug: 'aevium', name: 'Aevium', id: '6a3a9016476e6b00128aaa55'},
@@ -25,6 +30,8 @@ const WORKABLE_BOARDS = ['azumo', 'zipdev', 'lawnstarter', 'minderacraft', 'orde
 
 // Human-facing career portals for the same boards queried by searchCatalogs.
 const BOARD_NAMES = {
+  mobiauto: 'Mobiauto', stone: 'Stone', ebanx: 'EBANX', wildlifestudios: 'Wildlife Studios',
+  oowlish: 'Oowlish', fanatee: 'Fanatee', loadsmart: 'Loadsmart',
   brivia: 'Brivia', loglabdigital: 'Log Lab', ntconsult: 'NTConsult', radix: 'Radix',
   mjv: 'MJV', frameworkdigital: 'Framework Digital', grupomoovenfornax: 'Mooven/Fornax',
   lighthouseit: 'Lighthouse IT', ascsolutions: 'ASC Solutions', ecomit: 'EcomIT',
@@ -37,6 +44,7 @@ const BOARD_NAMES = {
 };
 
 const QA_BOARDS = new Set([
+  'Avantti', 'Beltis', 'Addvisor', 'mobiauto', 'stone', 'oowlish', 'fanatee',
   'brivia', 'loglabdigital', 'ntconsult', 'radix', 'mjv', 'frameworkdigital', 'grupomoovenfornax',
   'lighthouseit', 'ascsolutions', 'riachuelo', 'ecomit', 'capco', 'caylent', 'clara', 'encora10',
   'arenaim', 'lifted', 'coderoad', 'c6bank', 'airbnb', 'truelogic', 'Cadmus', 'DOMVS iT',
@@ -120,14 +128,28 @@ function quickinPosting(board, job) {
   };
 }
 
-function workablePosting(data, board, job) {
-  return {
+function workablePostings(data, board, accept) {
+  const groups = new Map();
+  for (const job of data.jobs.filter(accept)) {
+    const key = job.shortcode || job.shortlink || job.url;
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, {job, locations: new Set(), links: new Set()});
+    const group = groups.get(key);
+    const visible = (job.locations || []).filter(location => !location.hidden);
+    const places = visible.map(location => [location.country, location.region].filter(Boolean).join(' · '));
+    for (const place of (places.length ? places : [[job.country, job.state].filter(Boolean).join(' · ')])) {
+      if (place) group.locations.add(place);
+    }
+    for (const link of [job.shortlink, job.url, job.application_url]) {
+      if (link) group.links.add(link);
+    }
+  }
+  return Array.from(groups.values(), ({job, locations, links}) => ({
     title: job.title, company: data.name || board, description: [job.description, job.requirements].filter(Boolean).map(plainDescription).join('\n\n'),
-    link: job.url || job.shortlink, alternateLinks: [job.shortlink, job.application_url],
-    location: [job.country, job.state, ...(job.locations || []).filter(location => !location.hidden).map(location => location.country)].filter(Boolean).join(' · '),
+    link: job.url || job.shortlink, alternateLinks: [...links], location: [...locations].join(' · '),
     workplace: job.telecommuting === true ? 'remote' : '', postedAt: job.published_on,
     platform: 'Workable', verification: 'published'
-  };
+  }));
 }
 
 async function smartRecruitersDetail(board, id, signal) {
@@ -196,7 +218,7 @@ export async function searchCatalogs(profile, preferences, {signal} = {}) {
     ...LEVER_BOARDS.map(board => ({platform: 'Lever', board, load: async () => {
       const data = await publicJson(`https://api.lever.co/v0/postings/${board}?mode=json`, {signal});
       return {jobs: data.filter(job => checkTitle(job.text)).map(job => ({
-        title: job.text, company: board === 'ciandt' ? 'CI&T' : board, location: job.categories?.location || job.country,
+        title: job.text, company: BOARD_NAMES[board] || board, location: [...new Set([job.categories?.location, ...(job.categories?.allLocations || []), job.country].filter(Boolean))].join(' · '),
         workplace: job.workplaceType, postedAt: new Date(job.createdAt || 0).toISOString(),
         description: [job.descriptionPlain, ...(job.lists || []).map(list => list.text + '\n' + plainDescription(list.content)), job.additionalPlain].filter(Boolean).join('\n'),
         link: job.hostedUrl, alternateLinks: [job.applyUrl], verification: 'published', platform: 'Lever'
@@ -218,8 +240,7 @@ export async function searchCatalogs(profile, preferences, {signal} = {}) {
     }})),
     ...WORKABLE_BOARDS.map(board => ({platform: 'Workable', board, load: async () => {
       const data = await publicJson(`https://apply.workable.com/api/v1/widget/accounts/${board}?details=true`, {signal});
-      return {jobs: data.jobs.filter(job => checkTitle(job.title) && recent(job.published_on))
-        .map(job => workablePosting(data, board, job))};
+      return {jobs: workablePostings(data, board, job => checkTitle(job.title) && recent(job.published_on))};
     }})),
   ];
   if (!preferences.excludeGupy && role.terms.length) sources.push({platform: 'Jobicy', board: 'Catálogo público', load: async () => {

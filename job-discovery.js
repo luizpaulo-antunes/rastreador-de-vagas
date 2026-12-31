@@ -132,15 +132,28 @@ export function createPostingMatcher(records) {
     if (!identities.has(identity)) identities.set(identity, []);
     identities.get(identity).push({record, keys});
   }
-  return job => {
+  return (job, {linkOnly = false} = {}) => {
     const keys = postingKeys(job);
     for (const key of keys) if (links.has(key)) return links.get(key);
+    if (linkOnly) return undefined;
     return identities.get(jobIdentity(job))?.find(item => !conflicts(keys, item.keys))?.record;
   };
 }
 
-export function existingPosting(job, records) {
-  return createPostingMatcher(records)(job);
+export function existingPosting(job, records, options) {
+  return createPostingMatcher(records)(job, options);
+}
+
+// The same title can belong to several requisitions. Keep an unverified
+// historical match in review until the user can establish a separate opening.
+export function discoveryEligibility(job, match) {
+  const decision = evaluateSeniorQa(job, workMode(job));
+  const historical = match(job);
+  if (!historical || decision.state === 'excluded' || match(job, {linkOnly: true})) return decision;
+  const evidence = [historical.company, historical.role, historical.status, historical.jobLink]
+    .filter(Boolean).join(' · ');
+  return {state: 'review', criteria: [...decision.criteria,
+    {label: 'Requisição distinta', state: 'review', evidence: 'Mesmo cargo e empresa no histórico. Conferir se é outra vaga: ' + evidence}]};
 }
 
 export function parsePostingLinks(input) {
@@ -227,17 +240,17 @@ export function rankPostings(jobs, {profile, preferences = SEARCH_DEFAULTS, reco
       || (preferences.remoteOnly && !strict && workMode(job) !== 'remote')
       || (preferences.excludeGupy && (postingPlatform(job.link) === 'Gupy' || job.applicationDestinationUnknown))
       || !Number.isFinite(age) || age < cutoff || age > now || (Number.isFinite(expiry) && expiry <= now)
-      || alreadySaved(job)) return false;
+      || alreadySaved(job, {linkOnly: strict})) return false;
     const postingIds = postingKeys(job);
     const sameTitle = identities.get(identity) || [];
-    if (postingIds.some(key => keys.has(key)) || sameTitle.some(other => !conflicts(postingIds, other))) return false;
+    if (postingIds.some(key => keys.has(key)) || (!strict && sameTitle.some(other => !conflicts(postingIds, other)))) return false;
     identities.set(identity, [...sameTitle, postingIds]);
     for (const key of postingIds) keys.add(key);
     return true;
   });
   return candidates.map(job => ({
     ...job,
-    eligibility: strict ? evaluateSeniorQa(job, workMode(job)) : null,
+    eligibility: strict ? discoveryEligibility(job, alreadySaved) : null,
     analysis: analyzeJobDescription(job.description, {profile, title: job.title})
   })).filter(job => !job.eligibility || job.eligibility.state === 'eligible' || (includeReview && job.eligibility.state === 'review'))
     .filter(job => job.analysis.matches.length + job.analysis.partials.length > 0)

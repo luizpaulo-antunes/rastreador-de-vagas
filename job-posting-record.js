@@ -1,7 +1,7 @@
 import {usesSeniorQaCriteria, evaluateSeniorQa} from './eligibility.js?v=1';
 import {validDate} from './job-dates.js?v=23';
 import {isLinkedInJobLink} from './job-import.js?v=64';
-import {postingPlatform, workMode} from './job-discovery.js?v=64';
+import {postingPlatform, workMode} from './job-discovery.js?v=65';
 import {emailFromJobDescription} from './job-email.js?v=33';
 import {savedJobFormDefaults} from './job-metrics.js?v=63';
 import {analyzeJobDescription} from './profile-data.js?v=33';

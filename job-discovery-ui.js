@@ -1,7 +1,7 @@
-import {usesSeniorQaCriteria, evaluateSeniorQa} from './eligibility.js?v=1';
+import {usesSeniorQaCriteria} from './eligibility.js?v=1';
 import {analyzeJobDescription} from './profile-data.js?v=33';
-import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=64';
-import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=64';
+import {SEARCH_DEFAULTS, SYLISION_EXCLUSION, createPostingMatcher, discoveryEligibility, existingPosting, googleJobSearch, isClosedPosting, isSylisionPosting, parsePostingLinks, postingPlatform, rankPostings, workMode} from './job-discovery.js?v=65';
+import {mapLimited, readPosting, searchCatalogs, techCareerSites} from './job-catalogs.js?v=65';
 import {normalizeJobLink} from './job-import.js?v=64';
 import {localToday, validDate} from './job-dates.js?v=23';
 import {isPreparingStatus, isApplication} from './job-metrics.js?v=63';
@@ -111,7 +111,8 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
 
   function searchItems() {
     const alreadySaved = createPostingMatcher(getRecords());
-    const fresh = searchMatches.filter(job => !alreadySaved(job));
+    const linkOnly = usesSeniorQaCriteria(getProfile());
+    const fresh = searchMatches.filter(job => !alreadySaved(job, {linkOnly}));
     return [...fresh.filter(job => job.eligibility?.state !== 'review').slice(0, 10), ...fresh.filter(job => job.eligibility?.state === 'review').slice(0, 10)];
   }
 
@@ -136,11 +137,11 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
   }
 
   function matchingRecord(job) {
-    return applied ? undefined : existingPosting(job, getRecords());
+    return applied ? undefined : existingPosting(job, getRecords(), {linkOnly: usesSeniorQaCriteria(getProfile())});
   }
 
   function eligibility(job) {
-    return !applied && usesSeniorQaCriteria(getProfile()) ? evaluateSeniorQa(job, workMode(job)) : null;
+    return !applied && usesSeniorQaCriteria(getProfile()) ? discoveryEligibility(job, createPostingMatcher(getRecords())) : null;
   }
 
   function reason(job, duplicate = matchingRecord(job), inspectCriteria = true) {
@@ -299,7 +300,7 @@ export function createJobDiscovery({root, mode, getUserId, getProfile, getRecord
       if (search) {
         const found = await searchCatalogs(profile, options, {signal: controller.signal});
         if (!current()) return;
-        const ranked = rankPostings(found.jobs, {profile, preferences: options, includeReview: true, limit: Infinity});
+        const ranked = rankPostings(found.jobs, {profile, preferences: options, records: getRecords(), includeReview: true, limit: Infinity});
         const added = await enqueueReview(ranked.filter(job => !reason(job, matchingRecord(job), false)), current);
         if (!current()) return;
         searchMatches = ranked;

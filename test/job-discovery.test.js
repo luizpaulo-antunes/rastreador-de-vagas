@@ -111,3 +111,36 @@ test('recomenda cargos equivalentes de QA remotos no Brasil e exclui a vaga cada
   const result = rankPostings(jobs, {profile, now, records: [{jobLink: jobs[3].link}], limit: 3});
   assert.deepEqual(result.map(job => job.company).sort(), ['Empresa A', 'Empresa B', 'Empresa C']);
 });
+
+test('o perfil de QA envia coincidências por título para confirmação e oculta apenas o mesmo anúncio', () => {
+  const strictProfile = {...profile, sources: [{kind:'curated', profile:{searchPreset:'senior-qa-br'}}]};
+  const historical = {company:'Example', role:base.title, status:'Rejeitada'};
+  const first = vacancy('Example', {link:'https://apply.workable.com/j/123ABC', contract:'PJ'});
+  const second = {...first, link:'https://apply.workable.com/j/456DEF'};
+  const rank = records => rankPostings([first, second], {profile:strictProfile, now, records, includeReview:true});
+  const pending = rank([historical]);
+  assert.equal(pending.length, 2);
+  assert.ok(pending.every(j => j.eligibility.state === 'review' && j.eligibility.criteria.some(c =>
+    c.label === 'Requisição distinta' && c.state === 'review' && c.evidence.includes('Rejeitada'))));
+  const linked = {...historical, jobLink:first.link};
+  const [remaining] = rank([linked]);
+  assert.deepEqual(rank([linked]).map(j => j.link), [second.link]);
+  assert.equal(remaining.eligibility.state,'eligible');
+  assert.equal(rank([historical, linked, {...linked, jobLink:second.link}]).length,0);
+});
+
+test('Workable reúne localidades da mesma requisição e separa outros IDs de mesmo título', async t => {
+  const {searchCatalogs} = await import('../job-catalogs.js');
+  const positions = [
+    ['ABC123','Mexico'], ['ABC123','Brazil'], ['DEF456','Colombia']
+  ].map(([shortcode,country]) => ({
+    shortcode, title:'Senior QA Engineer', country, locations:[{country}],
+    telecommuting:true, description:'QA automation with Playwright',
+    published_on:new Date().toISOString(), shortlink:'https://apply.workable.com/j/'+shortcode
+  }));
+  t.mock.method(globalThis, 'fetch', async () => Response.json({name:'Empresa',jobs:positions}));
+  const found = await searchCatalogs(profile,{...SEARCH_DEFAULTS,boards:['lawnstarter']});
+  assert.equal(found.succeeded,1);
+  assert.deepEqual(found.jobs.map(j=>j.location),['Mexico · Brazil','Colombia']);
+  assert.notEqual(postingKey(found.jobs[0].link),postingKey(found.jobs[1].link));
+});

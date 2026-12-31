@@ -9,10 +9,10 @@ import {addDays, dayDiff, localToday, validDate} from './job-dates.js?v=23';
 import {analyzeJobDescription, visibleSkillsByGroup} from './profile-data.js?v=33';
 import {importJobFromScreenshots, isLinkedInJobLink, normalizeJobLink} from './job-import.js?v=64';
 import {canCheckPosting, checkPostingDetail, applyPostingCheck, isClosedUnappliedPosting, postingLabels, postingReasons, reconcilePostingClosure} from './posting-check.js?v=64';
-import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=64';
-import {createJobDiscovery} from './job-discovery-ui.js?v=64';
-import {SEARCH_DEFAULTS, createPostingMatcher, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=64';
-import {recordFromDiscoveredPosting} from './job-posting-record.js?v=64';
+import {mapLimited, readPosting, searchCatalogs} from './job-catalogs.js?v=65';
+import {createJobDiscovery} from './job-discovery-ui.js?v=65';
+import {SEARCH_DEFAULTS, createPostingMatcher, discoveryEligibility, rankPostings, SYLISION_EXCLUSION, existingPosting, isSylisionPosting, postingKey, postingPlatform, workMode} from './job-discovery.js?v=65';
+import {recordFromDiscoveredPosting} from './job-posting-record.js?v=65';
 import {buildCoverLetter} from './cover-letter.js?v=18';
 import {
   authErrorInfo,
@@ -442,8 +442,9 @@ function renderRecommendations() {
   button.disabled = Boolean(recommendationRequest);
   button.textContent = recommendationRequest ? 'Buscando…' : 'Atualizar busca';
   const saved = recommendedJobs?.length ? createPostingMatcher(records) : null;
+  const linkOnly = usesSeniorQaCriteria(activeProfile());
   const now = Date.now();
-  const jobs = (recommendedJobs || []).filter(job => !saved(job) && recommendationPeriod(job, now) !== Infinity)
+  const jobs = (recommendedJobs || []).filter(job => !saved(job, {linkOnly}) && recommendationPeriod(job, now) !== Infinity)
     .sort((a, b) => recommendationPeriod(a, now) - recommendationPeriod(b, now)).slice(0, 3);
   const days = jobs.length === 3 ? recommendationPeriod(jobs[2], now) : recommendationOptions.maxAge;
   let summary = 'Até três vagas remotas alinhadas ao seu perfil, publicadas nos últimos 15 dias.';
@@ -1292,17 +1293,19 @@ async function enqueueReviewJobs(jobs, currentScope) {
   if (!owner || !usesSeniorQaCriteria(profile)) return 0;
   const saved = createPostingMatcher(records);
   const candidates = jobs.filter(job => job.title?.trim() && job.company?.trim() && postingKey(job.link) &&
-    !saved(job) && !isSylisionPosting(job) && !job.closed && !(Date.parse(job.expiresAt) <= Date.now()) &&
-    evaluateSeniorQa(job, workMode(job)).state === 'review');
+    !saved(job, {linkOnly:true}) && !isSylisionPosting(job) && !job.closed && !(Date.parse(job.expiresAt) <= Date.now()) &&
+    discoveryEligibility(job, saved).state === 'review');
   const ids = await Promise.all(candidates.map(job => reviewJobId(owner, postingKey(job.link))));
   if (owner !== session?.user?.id || !currentScope()) return 0;
   const updated = new Map();
   const alreadySaved = createPostingMatcher(records);
   const today = localToday();
   candidates.forEach((job,i) => {
-    if (alreadySaved(job) || existingPosting(job, [...updated.values()])) return;
+    if (alreadySaved(job, {linkOnly:true}) || existingPosting(job, [...updated.values()], {linkOnly:true})) return;
+    const decision = discoveryEligibility(job, alreadySaved);
+    if (decision.state !== 'review') return;
     const record = recordFromDiscoveredPosting(job, {id: ids[i], profile, today});
-    updated.set(record.id, startReview(record));
+    updated.set(record.id, startReview({...record, postingEligibility: decision}));
   });
   return persistJobBatch(updated, true);
 }
@@ -1911,7 +1914,7 @@ function runFitAnalysis(event) {
   scoreIndicator.setAttribute('aria-label', `Aderência geral de ${scoreIndicator.dataset.score}`);
   const saved = trackedPostingForLink(result.link);
   const decision = saved?.reviewHistory ? reviewedEligibility(saved) :
-    usesSeniorQaCriteria(activeProfile()) ? evaluateSeniorQa(analysisDraft, workMode(analysisDraft)) : null;
+    usesSeniorQaCriteria(activeProfile()) ? discoveryEligibility(analysisDraft, createPostingMatcher(records)) : null;
   $('#analysisCriteria').textContent = decision ? (decision.state === 'eligible' ? 'Para aplicar' : decision.state === 'review' ? 'A confirmar' : 'Fora dos critérios') + ' · ' +
     decision.criteria.map(c => c.label + ': ' + c.evidence).join(' · ') : '';
   $('#analysisTitle').textContent = result.recommendation.title;
